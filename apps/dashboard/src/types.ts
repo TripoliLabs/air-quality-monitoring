@@ -61,6 +61,36 @@ export interface NetworkHourlyPoint {
   sensors: number;
 }
 
+/** Why a node last booted, as its health report says. */
+export type ResetReason =
+  | 'unknown'
+  | 'power_on'
+  | 'external'
+  | 'software'
+  | 'panic'
+  | 'watchdog'
+  | 'brownout'
+  | 'deep_sleep'
+  | 'other';
+
+/** How a node itself is doing: its radio link and its own health report. */
+export interface NodeHealth {
+  sensorId: string;
+  /** Of the latest uplink, from the gateway that heard it best. */
+  rssi?: number;
+  snr?: number;
+  gatewayId?: string;
+  /** Uplinks lost over the last day or two, in percent; absent until there are enough to tell. */
+  lossPercent?: number;
+  /** Boots over the last day or two. */
+  boots: number;
+  /** From the node's health report, sent after every boot and then daily. */
+  firmware?: string;
+  resetReason?: ResetReason;
+  /** Epoch milliseconds. */
+  bootedAt?: number;
+}
+
 /** Derived from `isActive` and how recently the sensor reported. */
 export type SensorStatus = 'online' | 'offline' | 'inactive';
 

@@ -1,6 +1,6 @@
 import type { RealtimeHandlers, SensorService } from '../services/sensor-service';
-import type { HourlyPoint, NetworkHourlyPoint, Reading, Sensor } from '../types';
-import { hourlyHistory, lastReportTime, rawHistory, readingAt } from './model';
+import type { HourlyPoint, NetworkHourlyPoint, NodeHealth, Reading, Sensor } from '../types';
+import { healthOf, hourlyHistory, lastReportTime, rawHistory, readingAt } from './model';
 import { MOCK_SENSORS, type MockSensor } from './sensors';
 
 const TICK_MS = 2500;
@@ -67,6 +67,11 @@ export class MockSensorService implements SensorService {
           sensors: points.length,
         };
       });
+  }
+
+  async getNodeHealth(): Promise<NodeHealth[]> {
+    const now = Date.now();
+    return MOCK_SENSORS.map((s) => healthOf(s, now));
   }
 
   async getServerTime(): Promise<number> {
