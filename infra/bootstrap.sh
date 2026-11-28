@@ -30,7 +30,16 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get upgrade -y
 apt-get install -y docker.io docker-compose-v2 ufw unattended-upgrades \
-  ca-certificates curl openssl python3 sudo awscli cron
+  ca-certificates curl openssl python3 sudo cron unzip
+# The backup upload uses the AWS CLI. Ubuntu 24.04 has no apt package for it, so
+# install AWS's own build (v2) once.
+if ! command -v aws >/dev/null; then
+  aws_tmp=$(mktemp -d)
+  curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$(uname -m).zip" -o "$aws_tmp/awscli.zip"
+  unzip -q "$aws_tmp/awscli.zip" -d "$aws_tmp"
+  "$aws_tmp/aws/install"
+  rm -rf "$aws_tmp"
+fi
 systemctl enable --now docker cron
 for account in admin deploy; do
   id "$account" >/dev/null 2>&1 || useradd --create-home --shell /bin/bash "$account"
@@ -77,8 +86,14 @@ install -d -m 755 /mnt/data
 for directory in postgres timescale redis mosquitto caddy/data caddy/config; do
   mkdir -p "/mnt/data/$directory"
 done
-# Official images initialize database ownership themselves; never chown existing DBs.
-chmod 700 /mnt/data/postgres /mnt/data/timescale
+# Both database images run as uid 70 (postgres) and must be able to enter their folder.
+# Only an empty folder is touched: an existing database is never chowned.
+for directory in /mnt/data/postgres /mnt/data/timescale; do
+  if [[ -z "$(ls -A "$directory")" ]]; then
+    chown 70:70 "$directory"
+    chmod 700 "$directory"
+  fi
+done
 chown 999:999 /mnt/data/redis
 chown 1883:1883 /mnt/data/mosquitto
 install -d -m 700 -o deploy -g deploy /mnt/data/backups /mnt/data/backups/logical
