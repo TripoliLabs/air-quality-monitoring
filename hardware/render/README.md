@@ -2,7 +2,7 @@
 
 `node.py` builds the whole sensor box in Blender, checks that no two parts
 collide, and renders the stills used in the white paper and the explode/assemble
-animation on the About page.
+animation and placement scenes on the home page.
 
 ## What is modelled
 
@@ -36,6 +36,27 @@ blender -b --python node.py -- cad out stills parts   # white paper images
 blender -b --python node.py -- cad out scrub          # 60 frames + labels.json for the website
 blender -b --python node.py -- cad out gw_check gw_stills gw_scrub   # the gateway
 ```
+
+### Website renders (Cycles)
+
+The home page uses photoreal renders: Cycles on the GPU (OptiX), AgX colour,
+soft area lights and a shadow-catcher floor, with the studio HDRI only in the
+reflections.
+
+```bash
+blender -b --python node.py -- cad out hq_node hq_gw       # 60-frame explode sequences + labels.json
+blender -b --python scenes.py -- cad out node.py street roof balcony   # placement scenes
+```
+
+`hq_node` and `hq_gw` replace `scrub` and `gw_scrub` for the website: convert the
+frames to WebP (node 1000 px, gateway 750 × 1000, quality 80) and copy them with
+`labels.json` to `apps/dashboard/src/assets/node/` and `.../gateway/`.
+
+`scenes.py` loads `node.py` and places the hardware in Tripoli settings under a
+physical sky: a sensor on a street lamp post, the gateway on a rooftop among
+water tanks with the sea behind, and a sensor on a balcony post. Add `--preview`
+for quick half-size drafts. Encode each scene at 960 and 1800 px wide (WebP,
+quality 82) into `apps/dashboard/src/assets/places/`.
 
 `check` prints `COLLISIONS []` when nothing intersects. Intended contacts (a wire
 ending in its plug, the lid on the walls, the gland through its hole) are listed

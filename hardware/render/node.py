@@ -1,4 +1,4 @@
-# Atrigrid sensor node: full assembly, collision check, stills and the
+# Qalawun sensor node: full assembly, collision check, stills and the
 # explode/assemble animation. Blender 4.4, headless, units = millimetres.
 #
 #   blender -b --python node.py -- <cad_dir> <out_dir> <job> [job ...]
@@ -16,7 +16,7 @@ CAD, OUT = ARGS[0], ARGS[1]
 JOBS = ARGS[2:]
 
 # ----------------------------------------------------------------- palette
-# Brand colours from the Atrigrid dashboard (apps/dashboard/src/style.css):
+# Brand colours from the Qalawun dashboard (apps/dashboard/src/style.css):
 # deep-sea ink #0c2231, brand teal #0a6788, sea-haze page #eef4f8.
 def hexc(h):
     h = h.lstrip('#')
@@ -38,10 +38,36 @@ PAL = {
 MATS = {}
 
 
+# Physically based look for Cycles: (roughness, metallic, coat).
+PBR = {
+    'shell': (0.5, 0, 0.1), 'shell_d': (0.45, 0, 0.1), 'lid': (0.45, 0, 0.15), 'white': (0.35, 0, 0.2),
+    'teal': (0.3, 0, 0.4), 'ink': (0.4, 0, 0), 'label': (0.6, 0, 0), 'purple': (0.32, 0, 0.3),
+    'silver': (0.28, 0.85, 0), 'gold': (0.22, 1, 0), 'copper': (0.25, 1, 0), 'pole': (0.42, 0.75, 0),
+    'frame': (0.3, 0.9, 0), 'grey': (0.38, 0.55, 0), 'grey_d': (0.42, 0.5, 0), 'black': (0.32, 0, 0.3),
+    'rubber': (0.75, 0, 0), 'pcb': (0.28, 0, 0.5), 'panel': (0.06, 0, 1), 'cell': (0.3, 0, 0.3),
+    'shrink': (0.15, 0, 0), 'red': (0.4, 0, 0), 'yellow': (0.4, 0, 0), 'blue': (0.4, 0, 0),
+    'green': (0.4, 0, 0), 'orange': (0.4, 0, 0), 'concrete': (0.85, 0, 0), 'green_led': (0.3, 0, 0),
+}
+
+
 def mat(name):
     if name not in MATS:
         m = bpy.data.materials.new(name)
-        m.diffuse_color = (*hexc(PAL[name]), 0.35 if name == 'shrink' else 1)
+        rgb = hexc(PAL[name])
+        alpha = 0.35 if name == 'shrink' else 1
+        m.diffuse_color = (*rgb, alpha)
+        rough, metal, coat = PBR.get(name, (0.45, 0, 0))
+        m.roughness = rough
+        m.metallic = metal
+        m.use_nodes = True
+        b = m.node_tree.nodes.get('Principled BSDF')
+        b.inputs['Base Color'].default_value = (*lin(rgb), 1)
+        b.inputs['Roughness'].default_value = rough
+        b.inputs['Metallic'].default_value = metal
+        b.inputs['Coat Weight'].default_value = coat
+        b.inputs['Coat Roughness'].default_value = 0.08
+        if name == 'shrink':
+            b.inputs['Alpha'].default_value = 0.4
         MATS[name] = m
     return MATS[name]
 
@@ -1001,6 +1027,156 @@ def job_gw_scrub(frames=60, res=(840, 1120)):
     print('GW_SCRUB', frames)
 
 
+# ================================================================== Cycles
+HDRI_DIR = None
+
+
+def setup_cycles(res, samples=96, floor_z=None, hdri='studio.exr', hdri_strength=0.6, light=1.0, height=1.0):
+    """Photoreal: Cycles on the GPU, studio HDRI + soft key and rim lights, and a
+    shadow-catcher floor so the frame stays transparent but keeps its shadow."""
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    prefs = bpy.context.preferences.addons['cycles'].preferences
+    prefs.compute_device_type = 'OPTIX'
+    prefs.get_devices()
+    for d in prefs.devices:
+        d.use = d.type == 'OPTIX'
+    sc.cycles.device = 'GPU'
+    sc.cycles.samples = samples
+    sc.cycles.use_adaptive_sampling = True
+    sc.cycles.use_denoising = True
+    sc.cycles.denoiser = 'OPTIX'
+    sc.cycles.max_bounces = 8
+    sc.render.resolution_x, sc.render.resolution_y = res
+    sc.render.resolution_percentage = 100
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGBA'
+    sc.view_settings.view_transform = 'AgX'
+    sc.view_settings.look = 'AgX - Medium High Contrast'
+    sc.unit_settings.scale_length = 0.001
+    w = sc.world or bpy.data.worlds.new('w')
+    sc.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    nt.nodes.clear()
+    import os
+    env = nt.nodes.new('ShaderNodeTexEnvironment')
+    path = os.path.join(bpy.utils.resource_path('LOCAL'), 'datafiles', 'studiolights', 'world', hdri)
+    env.image = bpy.data.images.load(path)
+    # The HDRI shows only in reflections; diffuse light comes from an even sky
+    # and the soft area lights, so shadows stay short and clean.
+    bg = nt.nodes.new('ShaderNodeBackground')
+    bg.inputs['Strength'].default_value = 1.0
+    nt.links.new(env.outputs['Color'], bg.inputs['Color'])
+    amb = nt.nodes.new('ShaderNodeBackground')
+    amb.inputs['Color'].default_value = (0.78, 0.82, 0.86, 1)
+    amb.inputs['Strength'].default_value = hdri_strength
+    lp = nt.nodes.new('ShaderNodeLightPath')
+    mix = nt.nodes.new('ShaderNodeMixShader')
+    nt.links.new(lp.outputs['Is Glossy Ray'], mix.inputs['Fac'])
+    nt.links.new(amb.outputs['Background'], mix.inputs[1])
+    nt.links.new(bg.outputs['Background'], mix.inputs[2])
+    out = nt.nodes.new('ShaderNodeOutputWorld')
+    nt.links.new(mix.outputs['Shader'], out.inputs['Surface'])
+
+    def area(name, loc, target, size, energy, color=(1, 1, 1)):
+        L = bpy.data.lights.new(name, 'AREA')
+        L.shape = 'DISK'
+        L.size = size
+        L.energy = energy
+        L.color = color
+        o = bpy.data.objects.new(name, L)
+        sc.collection.objects.link(o)
+        o.location = loc
+        o.rotation_euler = (Vector(target) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        return o
+    h = height
+    area('key', (-500 * h, -700 * h, 2600 * h), (0, 0, 80 * h), 2400 * h, 2300 * light * h * h, (1.0, 0.97, 0.93))
+    area('fill', (1700 * h, -900 * h, 700 * h), (0, 0, 100 * h), 1800 * h, 300 * light * h * h, (0.9, 0.95, 1.0))
+    area('rim', (300 * h, 1600 * h, 1500 * h), (0, 0, 140 * h), 1200 * h, 500 * light * h * h, (0.85, 0.93, 1.0))
+    if floor_z is not None:
+        bpy.ops.mesh.primitive_plane_add(size=20000, location=(0, 0, floor_z))
+        f = bpy.context.active_object
+        f.name = 'floor'
+        f.is_shadow_catcher = True
+        return f
+
+
+def lowest_z(groups=None):
+    zs = []
+    for o in bpy.data.objects:
+        if o.type != 'MESH' or o.hide_render or o.name == 'floor':
+            continue
+        zs += [(o.matrix_world @ Vector(c)).z for c in o.bound_box]
+    return min(zs) if zs else 0
+
+
+def hq_sequence(build_fn, out_dir, prefix, pts, frames, res, cam_fn, hide_wires_when_open=True, light=1.0, height=1.0):
+    build_fn()
+    floor = setup_cycles(res, samples=80, floor_z=0, light=light, height=height)
+    sc = bpy.context.scene
+    rig = bpy.data.objects.new('rig', None)
+    sc.collection.objects.link(rig)
+    cam = camera((0, 0, 0), (1, -1.3, 0.62), 400, rig)
+    os.makedirs(os.path.join(OUT, out_dir), exist_ok=True)
+    track = {k: [] for k in pts}
+    for i in range(frames):
+        x = i / (frames - 1)
+        set_explode(x)
+        if hide_wires_when_open:
+            for o in bpy.data.objects:
+                p_ = o
+                while p_.parent and p_.parent.name not in GROUPS:
+                    p_ = p_.parent
+                if p_.parent and p_.parent.name in WIRES:
+                    o.hide_render = x > 0.02
+        cam_fn(rig, cam, x)
+        bpy.context.view_layer.update()
+        floor.location.z = lowest_z() - 0.5
+        for k, (g, p) in pts.items():
+            v = world_to_camera_view(sc, sc.camera, Vector(p) + EXPLODE[g] * x)
+            track[k].append([round(v.x, 4), round(1 - v.y, 4)])
+        sc.render.filepath = os.path.join(OUT, out_dir, f'{prefix}_{i:03d}.png')
+        bpy.ops.render.render(write_still=True)
+    json.dump(track, open(os.path.join(OUT, out_dir, 'labels.json'), 'w'))
+    print('HQ', out_dir, frames)
+
+
+def job_hq_node(frames=60, res=(1100, 1100), only=None):
+    def cam_fn(rig, cam, x):
+        rig.location = (0, 0, 92 + 58 * x)
+        rig.rotation_euler = (0, 0, math.radians(-10 + 20 * x))
+        cam.data.ortho_scale = 360 + 270 * x
+    def b():
+        build(False)
+    build(False)
+    pts = {
+        'panel': ('panel', TB['panel_c']), 'antenna': ('antenna', TB['ant_top']),
+        'tbeam': ('tbeam', Vector((TB['xc'] - 10, TB['yc'], TB['pcb_top'] + 4))),
+        'boost': ('boost', TB['boost']), 'pms': ('pms', TB['pms'] + Vector((0, -18, 0))), 'bme': ('bme', TB['bme']),
+    }
+    hq_sequence(b, 'hq_node', 'f', pts, frames if only is None else only, res, cam_fn)
+
+
+def job_hq_gateway(frames=60, res=(840, 1120), only=None):
+    def cam_fn(rig, cam, x):
+        rig.location = (0, 0, 300 + 30 * x)
+        rig.rotation_euler = (0, 0, math.radians(-12 + 24 * x))
+        cam.data.ortho_scale = 800 + 240 * x
+    def b():
+        build_gateway(mast=False)
+    build_gateway(mast=False)
+    pts = {'antenna': ('gw_ant', TB['gw_ant']), 'leds': ('gw_top', TB['gw_leds']), 'body': ('gw_body', TB['gw_body']),
+           'cables': ('gw_bot', TB['gw_bot']), 'mount': ('gw_plate', TB['gw_plate'])}
+    def b2():
+        build_gateway(mast=False)
+        for o in bpy.data.objects:
+            if o.parent == GROUPS.get('gw_coax'):
+                pass
+    hq_sequence(b2, 'hq_gw', 'g', pts, frames if only is None else only, res, cam_fn, light=1.25, height=2.2)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     for j in JOBS:
@@ -1008,6 +1184,10 @@ if __name__ == '__main__':
             job_check()
         elif j == 'stills':
             job_stills()
+        elif j.startswith('hq_node'):
+            job_hq_node(only=int(j.split(':')[1]) if ':' in j else None)
+        elif j.startswith('hq_gw'):
+            job_hq_gateway(only=int(j.split(':')[1]) if ':' in j else None)
         elif j == 'gw_check':
             job_gw_check()
         elif j == 'gw_stills':
