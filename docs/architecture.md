@@ -11,7 +11,7 @@
 > TigerData + EMQX/NanoMQ + affected-graph references below predate
 > [`deployment-and-strategy.md`](deployment-and-strategy.md), which is now the
 > source of truth — **Hetzner self-hosted, self-hosted Timescale (TigerData
-> retired), Mosquitto everywhere, Alloy → Grafana Cloud**, and CI is Turbo
+> retired), Mosquitto everywhere, no monitoring stack (logs only)**, and CI is Turbo
 > *caching* (affected-graph filtering is still a TODO). Those sections here are
 > pending an ADR refresh; trust the deployment doc where they conflict.
 
@@ -28,7 +28,7 @@ binds them:
 | 2 | **Telemetry pipeline** | Ingest → decode → validate → enrich → persist → broadcast | Internal only |
 | 3 | **On-prem / edge** | ESP32 firmware + LoRaWAN gateway capture/forward | Field + gateway |
 
-Cross-cutting: shared TypeScript libraries, observability (LGTM), message
+Cross-cutting: shared TypeScript libraries, message
 brokers, cloud infrastructure (DigitalOcean via OpenTofu), CI/CD, and on-prem
 deployment workflows.
 
@@ -90,7 +90,6 @@ atrigrid/
 │  ├─ db/                    #   Drizzle schema + migrations + typed clients for BOTH databases
 │                            #     (DO relational + TigerData telemetry)
 │  ├─ telemetry-codec/       #   LoRa payload spec + TS decoder, mirrors the firmware C struct
-│  ├─ observability/         #   OpenTelemetry init, structured logger, metric helpers
 │  └─ config/                #   Shared tsconfig / biome / eslint presets + env schema (Zod)
 │
 ├─ infra/                    # OpenTofu — DigitalOcean provisioning
@@ -101,7 +100,6 @@ atrigrid/
 │
 ├─ deploy/                   # Runtime composition (the "how it runs")
 │  ├─ compose/               #   local full-stack docker-compose (moved from root)
-│  ├─ observability/         #   LGTM stack: grafana, loki, tempo, mimir, alloy + dashboards-as-code
 │  └─ onprem/                #   ansible / cloud-init for gateway boxes
 │
 ├─ .github/workflows/        # CI/CD — affected-graph aware
@@ -144,7 +142,6 @@ These are built first; everything else depends on them.
 | `@aq/contracts` | Zod schemas for REST DTOs **and** MQTT/WS event payloads | dashboard, api, ingestion |
 | `@aq/db` | Drizzle schema + migrations + typed clients for **both** DBs (DO relational + TigerData telemetry) | api, ingestion |
 | `@aq/telemetry-codec` | LoRa byte-layout spec + TS decoder (mirrors firmware struct) | ingestion (+ firmware via codegen) |
-| `@aq/observability` | OTel SDK init, logger, metric/trace helpers | api, ingestion |
 
 > **`@aq/` is a placeholder scope** — final npm scope (e.g. `@tripolilabs/`) to be
 > confirmed when the workspace is scaffolded.
@@ -343,15 +340,11 @@ when oxfmt hits stable 1.0. The frontend stays on ESLint regardless.
 - **Provisioning (`infra/`) is separate from deployment (`deploy/`)** — OpenTofu
   stands up the boxes/managed services; app rollout is its own pipeline.
 
-### Observability — `deploy/observability/` + `packages/observability`
+### Observability
 
-- **Configs as code** for the LGTM stack: **L**oki (logs), **G**rafana
-  (dashboards, provisioned as JSON/code), **T**empo (traces), **M**imir
-  (metrics), with **Alloy** as the collector. Prometheus scrape configs move here.
-- **Instrumentation as a package**: `packages/observability` centralizes the
-  OpenTelemetry SDK init, structured logging, and metric/trace helpers so every
-  TS service emits consistent telemetry. The API must expose `/metrics` (the
-  existing `prometheus.yml` already targets it).
+- None on the box. Services log one JSON line per event to stdout, read with
+  `docker compose logs`. The LGTM stack and OpenTelemetry package were removed
+  on 2026-11-28; add Grafana Cloud later if we ever need alerts.
 
 ### Brokers
 

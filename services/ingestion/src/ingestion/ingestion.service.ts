@@ -5,7 +5,6 @@ import {
 } from '@aq/contracts';
 import { createTelemetryDb, readings, type TelemetryDb } from '@aq/db';
 import { calculateAqi } from '@aq/domain';
-import { createCounter, createLogger } from '@aq/observability';
 import {
   CONFIG_REPORT_FPORT,
   ConfigResult,
@@ -16,6 +15,7 @@ import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/com
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 import { connect, type MqttClient } from 'mqtt';
+import { createLogger } from '../logger';
 
 const UPLINK_TOPIC = 'application/+/device/+/event/up';
 const READINGS_CHANNEL = 'readings'; // Redis Pub/Sub channel for realtime fan-out
@@ -37,14 +37,6 @@ const LATEST_TTL_SECONDS = 7200; // 2h
 @Injectable()
 export class IngestionService implements OnModuleInit, OnModuleDestroy {
   private readonly log = createLogger('ingestion');
-  private readonly readingsIngested = createCounter(
-    'readings_ingested',
-    'Uplinks decoded, AQI-computed, and persisted',
-  );
-  private readonly readingsDropped = createCounter(
-    'readings_dropped',
-    'Uplinks dropped before persistence (incomplete sensors, or a decode/persist error)',
-  );
   private readonly db: TelemetryDb;
   private readonly redis: Redis;
   private client?: MqttClient;
@@ -119,12 +111,10 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
       // so the missing sensor is visible in metrics rather than silently absent).
       if (!decoded.sensorsPresent?.pm && !decoded.sensorsPresent?.env) {
         // Every sensor failed: the node still sends its battery as a heartbeat.
-        this.readingsDropped.add(1, { reason: 'no_sensors' });
         this.log.warn('heartbeat without sensor data', { deviceId, batteryMv: decoded.batteryMv });
         return;
       }
       if (!decoded.sensorsPresent?.pm || !decoded.sensorsPresent?.env) {
-        this.readingsDropped.add(1, { reason: 'incomplete_sensors' });
         this.log.warn('dropping incomplete reading', { deviceId, present: decoded.sensorsPresent });
         return;
       }
@@ -189,10 +179,8 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
       );
       await this.redis.publish(READINGS_CHANNEL, JSON.stringify(event));
 
-      this.readingsIngested.add(1, { category: aqi.category });
       this.log.info('reading ingested', { deviceId, aqi: aqi.aqi, category: aqi.category });
     } catch (err) {
-      this.readingsDropped.add(1, { reason: 'error' });
       this.log.error('failed to ingest uplink', { topic, error: String(err) });
     }
   }

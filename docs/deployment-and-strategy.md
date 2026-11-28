@@ -13,7 +13,7 @@
 3. **MQTT broker: self-hosted, server-side, on the VM.** Not managed EMQX Cloud. It's internal glue for ChirpStack, not a public service.
 4. **Broker software: Mosquitto**, used in **both local dev and prod** (drop the current NanoMQ-local / EMQX-prod split for dev/prod parity).
 5. **No on-prem broker / no on-prem ChirpStack for now.** Whole pipeline runs cloud-side. Revisit only if measured backhaul-outage data loss proves material.
-6. **Observability: Grafana Alloy → Grafana Cloud (free tier).** The right call, and **implemented** — services push OTLP to Alloy, which forwards to Grafana Cloud (`deploy/observability/alloy/config.cloud.alloy`; secrets tracked in issue #43). Do *not* run the LGTM stack in prod; keep the local `observability` compose profile for dev.
+6. **Observability: none on the box.** Services log structured JSON to stdout; read it with `docker compose logs` over SSH. The LGTM stack, Alloy and the OpenTelemetry package were removed (2026-11-28). If we ever need dashboards or alerts, add Grafana Cloud then.
 7. **Firmware config changes: via LoRaWAN downlinks.** Design a downlink command schema so most remote changes never need a reflash.
 8. **OTA: deferred.** USB reflash is fine for Phase 1. OTA-capable partitions are now in place (`firmware/partitions.csv`) so we're not stuck later.
 9. **Payload evolution:** **byte 12 is now a payload-version + sensor-presence bitmask** (implemented in C + TS, decoder branches on version). Still to do: **single-source codec generation** (C + TS from one spec) before the sensor set grows.
@@ -92,30 +92,13 @@ Funding note: apply for **DO Open Source credits** (OSI license ✓, but small �
 
 ---
 
-## 4. Observability: Alloy → Grafana Cloud (free tier)
+## 4. Observability: logs only
 
-**Decision:** In prod, run **Grafana Alloy** on the VM shipping metrics/logs/traces to **Grafana Cloud (free tier)**. Do **not** run the LGTM stack in prod. Keep the local `docker compose --profile observability` LGTM stack for **dev only**.
+**Decision (2026-11-28):** No monitoring stack. The self-hosted LGTM stack, Alloy, the OpenTelemetry SDK and `@aq/observability` were removed. Services write one JSON line per event to stdout; we read them with `docker compose logs` over SSH (by hand or by an agent).
 
-**Why:**
-- The LGTM stack (Loki + Mimir + Tempo + Grafana + Prometheus) is heavier than our entire app — it would dominate the CX42 and force us to size up just to watch ourselves.
-- **Off-box telemetry survives incidents:** if the VM OOMs/crashes/fills disk, self-hosted observability dies with the thing we need to debug. Grafana Cloud keeps our signals when the box is down — a real resilience argument.
-- Zero ops burden (no retention tuning, scaling, backups).
-- Free tier (≈10k metric series, 50 GB logs, 50 GB traces, 14-day retention) fits our scale comfortably.
-- We already emit OpenTelemetry via `@aq/observability`; Alloy ingests OTLP natively and forwards it. Alloy itself is lightweight.
+**Why:** at our scale nobody would watch the dashboards, and the stack cost more RAM than the app itself.
 
-**Revisit trigger:** data-sovereignty requirements (not a concern for air-quality metrics/logs), or exceeding the free tier at Phase 3 — at which point give observability its *own* box, don't cram LGTM onto the app VM.
-
-**Status: implemented.** Services emit OTLP; Alloy is the collector (`deploy/observability/alloy/config.alloy` local, `config.cloud.alloy` for Grafana Cloud — same three pipelines, only the exporters differ). Local LGTM lives behind `--profile observability`. The `GRAFANA_CLOUD_*` secrets are tracked in **issue #43**. Remaining: mount `config.cloud.alloy` + pass the env in the prod/staging deployment (part of `infra/`).
-
-**Free-tier caveats to manage (learned while building it):**
-- **Metric cardinality vs the ~10k-series cap.** The `http_server_duration` histogram is `route × method × status × le-bucket × service` — that multiplies fast. Watch it; drop high-cardinality labels or the histogram if it balloons.
-- **Log volume vs the 50 GB/mo cap.** Alloy currently tails **every** container (incl. chatty ChirpStack/simulator). Before pointing at Cloud, filter to the app services' logs and/or raise log levels.
-
-**Alerting — started.** Two provisioned Grafana rules ship today (`deploy/observability/provisioning/alerting/`): *ingestion stalled (no readings)* and *API 5xx errors*, on the metrics we already emit. Still to add (need extra metrics + a contact point): *node battery low* (a battery gauge), *disk > 80%* (node_exporter), *TLS cert expiring*, and a Slack/email contact point per environment. Signals with no alerts don't protect anything.
-
-**Implementation pointers:**
-- Add the Alloy service/config to the prod/staging compose (already in the local compose behind the profile); creds via env, never committed.
-- Leave `deploy/observability/` LGTM configs as the dev-only path.
+**Revisit trigger:** we need alerts (ingestion stalled, battery low, disk full) or history beyond Docker's log files. Then add Grafana Cloud's free tier with a small collector; don't self-host LGTM on the app box.
 
 ---
 
@@ -201,8 +184,6 @@ Mechanism:
 
 *Why this over SOPS + age:* for a public repo, keeping no secret material in git at all is the simpler, safer story, and GitHub Environments are already our CI secret store with protection rules. **SOPS + age** (secrets committed encrypted, decrypted on-box at boot) is the documented fallback if we later want GitOps-style, PR-reviewed secret management or move CD off GitHub Actions.
 
-**Also from building the local stack:** pin the dev LGTM image tags — we hit `grafana/tempo:2` not existing and `tempo:2.10` requiring Kafka; unpinned `latest` will surprise a future contributor. (Currently pinned to `tempo:2.6.1`.)
-
 ---
 
 ## Funding (optional, parallel track)
@@ -219,10 +200,10 @@ Mechanism:
 **Still open (yours / hardware):**
 1. **`infra/`** — one OpenTofu Hetzner module (CX42 + block volume + firewall + cloud-init running `docker-compose.yml`), instantiated for `staging` (with the simulator) and `prod` (real hardware); verify `hcloud` access.
 2. **Backups + secrets delivery (§6)** — pgBackRest/WAL-G off-box **with a tested restore**, plus the deploy workflow that renders `app.env` from GitHub Environment secrets. Do this *with* infra, not after — the box shouldn't run unbacked.
-3. **Observability → Cloud** — mount `config.cloud.alloy` + `GRAFANA_CLOUD_*` in the deployment; add a contact point + battery/disk metrics for the remaining alerts (§4).
+3. ~~Observability → Cloud~~ — dropped; logs only (§4).
 4. **On-target firmware** — cross-compile + flash a real T-Beam; validate drivers/AXP192/RadioLib/OTAA join; confirm a config downlink is applied, reported and kept across a power cut.
 5. ✅ **Codec drift check** (§5b) — shared test vectors in `packages/telemetry-codec/vectors` that both the C and TS suites must pass (uplink, downlink, config report). Generating both codecs from one definition stays optional.
 
-**Done since this doc was written:** ✅ Mosquitto broker swap · ✅ Alloy collector + dashboards + log-scoping + first alerts · ✅ `partitions.csv` · ✅ downlink config channel · ✅ byte-12 payload versioning · ✅ simulator idempotent re-provisioning.
+**Done since this doc was written:** ✅ Mosquitto broker swap · ✅ `partitions.csv` · ✅ downlink config channel · ✅ byte-12 payload versioning · ✅ simulator idempotent re-provisioning.
 
 > When each open item lands, promote the decision to a formal ADR in `architecture.md`.
