@@ -3,10 +3,12 @@
  * Publishes a ChirpStack uplink to the broker and asserts the ingestion service
  * decoded the codec payload, computed the AQI, and persisted + cached the reading
  * (observed via the API's Redis-backed latest endpoint), and that a node's config
- * report is cached for the server to confirm against (read from Redis directly),
- * and that a node's link quality and health report reach the API.
+ * report is stored in config_reports and cached in Redis (read directly), that a
+ * bad config report never affects readings, and that a node's link quality and
+ * health report reach the API.
  *   pnpm --filter @aq/ingestion test:integration
  */
+import { randomBytes } from 'node:crypto';
 import {
   CONFIG_REPORT_FPORT,
   ConfigResult,
@@ -17,6 +19,7 @@ import {
   encodeUplink,
   PRESENT_PM,
 } from '@aq/telemetry-codec';
+import { createTelemetryDb } from '@aq/db';
 import { Redis } from 'ioredis';
 import { connect, type MqttClient } from 'mqtt';
 import { describe, expect, it } from 'vitest';
@@ -24,6 +27,8 @@ import { describe, expect, it } from 'vitest';
 const MQTT_URL = process.env.MQTT_URL ?? 'mqtt://localhost:1883';
 const API = process.env.API_URL ?? 'http://localhost:3000';
 const REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+const TSDB_URL =
+  process.env.TSDB_URL ?? 'postgres://airquality:airquality@localhost:5439/telemetry';
 const APP = '00000000-0000-0000-0000-000000000001';
 // A device NOT in the fixtures, so the simulator never overwrites our value.
 const TEST_EUI = 'eeeeeeee00000001';
@@ -151,7 +156,7 @@ describe('ingestion integration', () => {
     expect(res.status).toBe(404);
   }, 15_000);
 
-  it('caches the settings a node reports on the config port', async () => {
+  it('stores and caches the settings a node reports on the config port', async () => {
     const client = await new Promise<MqttClient>((resolve, reject) => {
       const c = connect(MQTT_URL);
       c.on('connect', () => resolve(c));
@@ -159,7 +164,8 @@ describe('ingestion integration', () => {
     });
     const redis = new Redis(REDIS_URL);
 
-    const configEui = 'eeeeeeee00000004';
+    // A fresh device per run, so config_reports holds only this run's report.
+    const configEui = `eeeeee04${randomBytes(4).toString('hex')}`;
     const key = `sensor:config:${configEui}`;
     await redis.del(key);
     // The node applied setInterval 600 and reports its full config back.
@@ -170,12 +176,13 @@ describe('ingestion integration', () => {
       pmOffsetX10: -35,
       tempOffsetX100: 150,
     });
+    const time = new Date().toISOString();
     const uplink = {
       deviceInfo: { devEui: configEui, deviceName: 'config-test' },
       fPort: CONFIG_REPORT_FPORT,
       fCnt: 2,
       data: Buffer.from(report).toString('base64'),
-      time: new Date().toISOString(),
+      time,
     };
     client.publish(`application/${APP}/device/${configEui}/event/up`, JSON.stringify(uplink), {
       qos: 0,
@@ -199,9 +206,84 @@ describe('ingestion integration', () => {
       lastCommand: DownlinkOpcode.SetInterval,
       lastResult: 'applied',
     });
+    // One row in config_reports, with the report's fields.
+    const db = createTelemetryDb(TSDB_URL);
+    try {
+      const rows = await db.$client`
+        SELECT received_at, version, last_result, last_cmd, interval_s, pm_offset_x10, temp_offset_x100
+        FROM config_reports WHERE device_id = ${configEui}`;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        version: 1,
+        last_result: 'applied',
+        last_cmd: DownlinkOpcode.SetInterval,
+        interval_s: 600,
+        pm_offset_x10: -35,
+        temp_offset_x100: 150,
+      });
+      expect(new Date(rows[0].received_at as string).toISOString()).toBe(time);
+    } finally {
+      await db.$client.end();
+    }
+
     // A config report is not a reading.
     const res = await fetch(`${API}/sensors/${configEui}/latest`);
     expect(res.status).toBe(404);
+  }, 20_000);
+
+  it('never lets a bad config report affect readings', async () => {
+    const client = await new Promise<MqttClient>((resolve, reject) => {
+      const c = connect(MQTT_URL);
+      c.on('connect', () => resolve(c));
+      c.on('error', reject);
+    });
+    const eui = `eeeeee05${randomBytes(4).toString('hex')}`;
+    const topic = `application/${APP}/device/${eui}/event/up`;
+    const send = (fPort: number, fCnt: number, bytes: Uint8Array): void => {
+      const uplink = {
+        deviceInfo: { devEui: eui, deviceName: 'bad-config-test' },
+        fPort,
+        fCnt,
+        data: Buffer.from(bytes).toString('base64'),
+        time: new Date(Date.now() + fCnt).toISOString(),
+      };
+      client.publish(topic, JSON.stringify(uplink), { qos: 1 });
+    };
+
+    // Too short, an unknown version, then an unknown result code.
+    send(CONFIG_REPORT_FPORT, 1, new Uint8Array([1, 1, 1]));
+    send(CONFIG_REPORT_FPORT, 2, new Uint8Array([9, 1, 1, 0x58, 0x02, 0, 0, 0, 0]));
+    send(CONFIG_REPORT_FPORT, 3, new Uint8Array([1, 7, 1, 0x58, 0x02, 0, 0, 0, 0]));
+    send(
+      2,
+      4,
+      encodeUplink({
+        pm25: 42.4,
+        pm10: 60,
+        temperature: 25,
+        humidity: 50,
+        pressure: 1012,
+        batteryMv: 3900,
+      }),
+    );
+
+    let latest: Record<string, number> | null = null;
+    for (let i = 0; i < 30 && latest === null; i++) {
+      const res = await fetch(`${API}/sensors/${eui}/latest`);
+      if (res.status === 200) latest = (await res.json()) as Record<string, number>;
+      else await sleep(400);
+    }
+    await client.endAsync();
+    expect(latest, 'the reading after bad config reports was not ingested').toBeTruthy();
+    expect(latest?.pm25).toBeCloseTo(42.4, 1);
+
+    const db = createTelemetryDb(TSDB_URL);
+    try {
+      const rows = await db.$client`SELECT 1 FROM config_reports WHERE device_id = ${eui}`;
+      expect(rows).toHaveLength(0);
+    } finally {
+      await db.$client.end();
+    }
   }, 20_000);
 
   it('records link quality, lost uplinks and the health report', async () => {

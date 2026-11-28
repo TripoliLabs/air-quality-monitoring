@@ -190,6 +190,9 @@ importers:
       '@aq/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@aq/telemetry-codec':
+        specifier: workspace:*
+        version: link:../../packages/telemetry-codec
       '@nestjs/common':
         specifier: ^11.2.7
         version: 11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -348,6 +351,9 @@ importers:
       '@aq/domain':
         specifier: workspace:*
         version: link:../domain
+      '@aq/telemetry-codec':
+        specifier: workspace:*
+        version: link:../telemetry-codec
       zod:
         specifier: ^4.6.5
         version: 4.6.5

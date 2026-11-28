@@ -97,7 +97,7 @@ if [[ "${SKIP_PULL:-}" != 1 ]]; then
 fi
 
 # 1. State and front door: started if missing, otherwise left alone.
-compose up -d --no-recreate postgres timescaledb redis mqtt chirpstack chirpstack-gateway-bridge caddy
+compose up -d --no-recreate postgres timescaledb redis mqtt chirpstack chirpstack-rest-api chirpstack-gateway-bridge caddy
 compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile >/dev/null
 
 # 2. Migrations.

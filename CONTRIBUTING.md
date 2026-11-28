@@ -326,7 +326,25 @@ pnpm --filter @aq/api test           # (add tests under apps/api)
 cd firmware && pio test
 ```
 
-> Integration tests (a composed multi-service test run) will be added with the deployment infrastructure.
+Integration tests run against the local development stack. Set `ADMIN_API_KEY`
+to a test credential in the environment used by Compose and both test commands.
+The remote-configuration API tests start a fake ChirpStack REST server on port
+18090, so point the API at it, then wait for `/health` on ports 3000 and 3001:
+
+```bash
+API_CHIRPSTACK_URL=http://host.docker.internal:18090 docker compose up -d --build api ingestion
+pnpm --filter @aq/api test:integration
+pnpm --filter @aq/ingestion test:integration
+```
+
+Run these against development/test services: the tests create sensor data and
+register (then retire) throwaway test devices.
+
+The **CI** workflow keeps two jobs: **quality** (lint, shared-source lint,
+typecheck, build, unit tests, firmware host tests, deployment tests) and
+**integration** (the slim API/ingestion stack). Failures upload JUnit reports and,
+for integration failures, bounded service logs, kept for seven days. The full
+ChirpStack/simulator scenario and ESP32 cross-compilation remain local checks.
 
 ---
 

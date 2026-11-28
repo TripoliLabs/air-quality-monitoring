@@ -3,6 +3,7 @@ import {
   integer,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
 } from 'drizzle-orm/pg-core';
@@ -81,3 +82,30 @@ export const nodeHealth = pgTable('node_health', {
 });
 
 export type NodeHealthRow = typeof nodeHealth.$inferSelect;
+
+/**
+ * Every config report a node sent (fPort 11, 9 bytes): the settings it runs and
+ * the result of its last config command. A hypertable on `received_at` (custom
+ * migration). The API compares these with `config_commands` to tell whether a
+ * command was applied or rejected.
+ */
+export const CONFIG_REPORT_RESULTS = ['none', 'applied', 'out_of_range', 'malformed'] as const;
+
+export const configReports = pgTable(
+  'config_reports',
+  {
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull(),
+    deviceId: text('device_id').notNull(),
+    version: smallint('version').notNull(),
+    lastResult: text('last_result', { enum: CONFIG_REPORT_RESULTS }).notNull(),
+    /** Opcode of the last config downlink the node received; 0 = none since boot. */
+    lastCmd: smallint('last_cmd').notNull(),
+    intervalS: integer('interval_s').notNull(),
+    pmOffsetX10: smallint('pm_offset_x10').notNull(),
+    tempOffsetX100: smallint('temp_offset_x100').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.deviceId, t.receivedAt] })],
+);
+
+export type ConfigReportRow = typeof configReports.$inferSelect;
+export type NewConfigReportRow = typeof configReports.$inferInsert;

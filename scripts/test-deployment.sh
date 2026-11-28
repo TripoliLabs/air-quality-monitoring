@@ -80,7 +80,7 @@ for SCENARIO in first success pull_failure migration_failure api_unhealthy inges
   # A deploy never recreates the data services or tears the stack down.
   if grep -E 'down|--remove-orphans|force-recreate (postgres|timescaledb|redis|mqtt|chirpstack|caddy)' "$commands"; then exit 1; fi
   if [[ "$SCENARIO" != pull_failure ]]; then
-    grep -q 'up -d --no-recreate postgres timescaledb redis mqtt chirpstack chirpstack-gateway-bridge caddy' "$commands"
+    grep -q 'up -d --no-recreate postgres timescaledb redis mqtt chirpstack chirpstack-rest-api chirpstack-gateway-bridge caddy' "$commands"
   fi
   echo "PASS: deploy $SCENARIO"
 done
