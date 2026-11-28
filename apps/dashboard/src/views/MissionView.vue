@@ -107,8 +107,10 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
         class="mt-10 grid grid-cols-1 items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-6"
       >
         <article class="panel flex flex-col p-6 sm:p-8">
+          <!-- Phoenician reads right to left, so the letters keep dir="rtl"; self-start
+               puts the word at the card's start edge, like the mark in the card beside it. -->
           <p
-            class="phoenician text-[clamp(3.5rem,2.5rem+4vw,6rem)] leading-none text-brand"
+            class="phoenician self-start text-[clamp(3.5rem,2.5rem+4vw,6rem)] leading-none text-brand"
             dir="rtl"
             lang="phn"
             aria-hidden="true"

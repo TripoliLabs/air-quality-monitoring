@@ -498,17 +498,17 @@ export default {
     placeOf: '{n} of {total}',
     roadmapTitle: 'One grid, many networks',
     roadmapLede:
-      'Every network shares the same radio, gateways and open platform. Air is first and already live.',
+      'Every network shares the same radio, gateways and open platform. Air comes first, and it is being installed now.',
     roadmapRoot: 'Atrigrid',
     roadmapRootBody: 'Shared radio, gateways and platform',
     roadmap: {
       air: {
-        tag: 'Live',
+        tag: 'In progress',
         title: 'Atri Air',
-        body: 'Fine dust, temperature and humidity, street by street.',
+        body: 'Fine dust, temperature and humidity, street by street. The gateway is ready and the first three nodes are being installed.',
       },
       water: {
-        tag: 'Next',
+        tag: 'Planned',
         title: 'Atri Water',
         body: 'Tank levels and supply hours, so neighbourhoods know when water comes and where it is lost.',
       },
