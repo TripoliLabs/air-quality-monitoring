@@ -117,6 +117,9 @@ export default {
     open: 'Open sensor',
     unavailable: 'The map could not load. The readings below are still live.',
     label: 'Map of sensors in Tripoli',
+    gestureMobile: 'Use two fingers to move the map',
+    gestureDesktop: 'Use Ctrl + scroll to zoom the map',
+    gestureMac: 'Use ⌘ + scroll to zoom the map',
   },
   sensors: {
     search: 'Search by name or neighborhood',
@@ -234,7 +237,7 @@ export default {
   about: {
     title: 'About Atri Air',
     lede: 'An open network of solar-powered sensors that measures the air in Tripoli, Lebanon, and publishes every reading as it arrives.',
-    whyTitle: 'How we build it',
+    whyTitle: 'Why it exists',
     why1: 'Tripoli has almost no public air monitoring. Diesel generators run for most of the day, traffic is dense, and nobody can say how bad the air is on a given street at a given hour.',
     why2: 'Atri Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
     scaleTitle: 'Reading the scale',
@@ -436,7 +439,7 @@ export default {
     gridTitle: 'Grid',
     gridBody:
       'A grid of points across Tripoli, each one sensing, all of them connected. Like the power grid, it is infrastructure: built once, and used for many things.',
-    whyTitle: 'Why we are building it',
+    whyTitle: 'How we build it',
     statement: {
       title: 'Tripoli decides without data.',
       air: 'Almost no public station measures the air its people breathe.',

@@ -24,6 +24,8 @@ async function animate(): Promise<void> {
     import('gsap/ScrollTrigger'),
   ]);
   gsap.registerPlugin(ScrollTrigger);
+  // A phone's address bar hides and returns while scrolling. Do not re-measure for it.
+  ScrollTrigger.config({ ignoreMobileResize: true });
   const ctx = gsap.context(() => {
     gsap.utils.toArray<HTMLElement>('[data-fact]', el).forEach((fact) => {
       gsap.fromTo(
