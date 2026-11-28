@@ -60,7 +60,7 @@ async function animate(): Promise<void> {
     // Each scene holds for 2 units; the next one wipes up over the last 0.8.
     const tl = gsap.timeline({
       defaults: { ease: 'none' },
-      // Start and end come from the track and its sticky frame (both sized in svh),
+      // Start and end come from the track and its sticky frame (both sized from --stable-vh),
       // never from the window height, so the address bar cannot shift the story.
       scrollTrigger: {
         trigger: el,
@@ -118,12 +118,12 @@ onBeforeUnmount(() => {
   <div
     v-if="motion"
     ref="track"
-    class="relative h-[340svh]"
+    class="relative h-[calc(var(--stable-vh,1svh)*340)]"
     role="group"
     :aria-label="t('mission.placesTitle')"
   >
     <div
-      class="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden bg-[#2a2420] sm:top-16 sm:h-[calc(100svh-4rem)]"
+      class="sticky top-14 h-[calc(var(--stable-vh,1svh)*100-3.5rem)] overflow-hidden bg-[#2a2420] sm:top-16 sm:h-[calc(var(--stable-vh,1svh)*100-4rem)]"
     >
       <figure
         v-for="(p, i) in PLACES"

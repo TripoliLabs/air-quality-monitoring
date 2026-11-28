@@ -114,7 +114,7 @@ function measure(): void {
   if (!el || reduced) return;
   // Measured against the sticky frame, not window.innerHeight: on a phone the
   // address bar hides and returns as you scroll, which changes innerHeight and
-  // would make the model jump open or closed. The frame is sized in svh, so it
+  // would make the model jump open or closed. The frame is sized from --stable-vh, so it
   // stays the same height.
   const frame = el.firstElementChild as HTMLElement | null;
   if (!frame) return;
@@ -219,18 +219,18 @@ const placed = computed(() => {
 </script>
 
 <template>
-  <div ref="root" :class="reduced ? '' : 'h-[260svh]'">
+  <div ref="root" :class="reduced ? '' : 'h-[calc(var(--stable-vh,1svh)*260)]'">
     <div
       class="grid items-center gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-12 landscape:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
       :class="
         reduced
           ? ''
-          : 'sticky top-14 h-[calc(100svh-3.5rem)] content-center sm:top-16 sm:h-[calc(100svh-4rem)]'
+          : 'sticky top-14 h-[calc(var(--stable-vh,1svh)*100-3.5rem)] content-center sm:top-16 sm:h-[calc(var(--stable-vh,1svh)*100-4rem)]'
       "
     >
       <div
         ref="frameEl"
-        class="relative mx-auto w-full max-w-[min(36rem,calc(52svh*var(--aspect)))] rounded-sky bg-sunken lg:max-w-[min(36rem,calc(74svh*var(--aspect)))] 2xl:max-w-[min(42rem,calc(74svh*var(--aspect)))] landscape:max-w-[min(36rem,calc((100svh-6rem)*var(--aspect)))]"
+        class="relative mx-auto w-full max-w-[min(36rem,calc(var(--stable-vh,1svh)*52*var(--aspect)))] rounded-sky bg-sunken lg:max-w-[min(36rem,calc(var(--stable-vh,1svh)*74*var(--aspect)))] 2xl:max-w-[min(42rem,calc(var(--stable-vh,1svh)*74*var(--aspect)))] landscape:max-w-[min(36rem,calc((var(--stable-vh,1svh)*100-6rem)*var(--aspect)))]"
         :style="{ aspectRatio: String(aspect), '--aspect': String(aspect) }"
         role="img"
         :aria-label="t(`${messages}.label`)"
