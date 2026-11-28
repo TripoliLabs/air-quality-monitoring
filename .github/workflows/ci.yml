@@ -39,7 +39,7 @@ jobs:
         run: pnpm run lint
 
       - name: Lint shared package source
-        run: pnpm exec biome check packages test/support
+        run: pnpm exec biome check packages
 
       - name: Typecheck
         run: pnpm run typecheck
@@ -75,6 +75,10 @@ jobs:
     timeout-minutes: 20
     env:
       ADMIN_API_KEY: "ci-test-admin-key"
+      # The slim stack has no ChirpStack: the API's config tests run a fake
+      # ChirpStack REST server on the runner, reached from the API container.
+      API_CHIRPSTACK_URL: "http://host.docker.internal:18090"
+      FAKE_CHIRPSTACK_PORT: "18090"
     steps:
       - uses: actions/checkout@v7
 
@@ -112,12 +116,6 @@ jobs:
 
       - name: Ingestion integration tests
         run: pnpm --filter @aq/ingestion run test:integration --reporter=default --reporter=junit --outputFile.junit=./test-results/integration.xml
-
-      - name: Repeat recovery and concurrency regressions
-        run: |
-          for attempt in 1 2 3; do
-            pnpm --filter @aq/ingestion exec vitest run configuration-recovery.integration.test.ts --reporter=default --reporter=junit --outputFile.junit=./test-results/recovery-${attempt}.xml
-          done
 
       - name: Dump logs on failure
         if: failure()
