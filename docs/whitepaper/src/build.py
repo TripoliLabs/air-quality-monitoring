@@ -234,7 +234,7 @@ cover = f'''<section class="cover">
 
 <h1>A sensing grid for Tripoli, starting with its air</h1>
 <p class="cv-sub">Atrigrid is an open network of solar-powered LoRaWAN sensors across the city. Its first network,
-Atrigrid Air, measures fine dust, temperature and humidity and publishes every reading as it arrives.</p>
+Atri Air, measures fine dust, temperature and humidity and publishes every reading as it arrives.</p>
 <div class="cv-art">{img('node_pole', 360)}</div>
 <div class="cv-meta"><b>White paper</b> · Version 1.0 · {DATE}<br>TripoliLabs · Open source, AGPL-3.0</div>
 </section>'''
@@ -249,7 +249,7 @@ summary = f'''<section class="sec">
 <div class="abstract"><h2 class="nonum">Summary</h2>
 <p>Tripoli has almost no public air-quality monitoring. Diesel generators run for much of the day, traffic is dense,
 and nobody can say how clean the air is on a given street at a given hour. <b>Atrigrid</b> is TripoliLabs' answer: a
-city-wide grid of small, cheap sensors and the open platform behind them. Its first network, <b>Atrigrid Air</b>, puts
+city-wide grid of small, cheap sensors and the open platform behind them. Its first network, <b>Atri Air</b>, puts
 sensor boxes on poles around the city that measure fine dust (PM2.5 and PM10), temperature and humidity every five
 minutes, and a public website shows the result, live, in Arabic and English. Water and power sensors will join the same
 grid later.</p>
@@ -430,7 +430,7 @@ s7 = f'''<section class="sec">
 <p>Readings are turned into one number from 0 to 500 with the US EPA method: an index is worked out for PM2.5 and for
 PM10, and the higher of the two is the box's AQI.{ref(13)} The dashboard shows the six EPA categories in their standard colours,
 with plain-language advice in Arabic and English.</p>
-{fig(img('dash_live', 640, 'border:1px solid #d3dee6;border-radius:8px'), 'The Atrigrid Air dashboard, live view. Shown here on simulated data from our network simulator.', True)}
+{fig(img('dash_live', 640, 'border:1px solid #d3dee6;border-radius:8px'), 'The Atri Air dashboard, live view. Shown here on simulated data from our network simulator.', True)}
 </section>'''
 
 s8 = f'''<section class="sec brk">
