@@ -21,7 +21,7 @@ This file provides guidance to AI coding agents when working with code in this r
 > Mosquitto, Alloy → Grafana Cloud, backups, secrets delivery, firmware roadmap.
 >
 > **Production deployment & runbooks:** see [`docs/production-deployment.md`](docs/production-deployment.md)
-> — Netcup bootstrap, Caddy, server-side secrets, logical backups & CI/CD pipeline (Issue #51).
+> — netcup bootstrap, no-downtime deploys, server-side secrets, backups (issue #51).
 
 ## Architecture Overview
 

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Nightly logical backups. Configure S3-compatible storage in /opt/aq/.env.
+# Nightly logical backups. Configure S3-compatible storage in /opt/atrigrid/.env.
 set -euo pipefail
 umask 077
-AQ_ROOT="${AQ_ROOT:-/opt/aq}"
+AQ_ROOT="${ATRIGRID_ROOT:-/opt/atrigrid}"
+COMPOSE_FILE="$AQ_ROOT/deploy/compose/docker-compose.prod.yml"
 BACKUP_DIR="${1:-/mnt/data/backups/logical}"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
@@ -11,7 +12,7 @@ flock -n 9 || { echo 'Backup already running.' >&2; exit 1; }
 status() {
   local code=$?
   printf '%s exit=%s\n' "$(date -u +%FT%TZ)" "$code" > "$BACKUP_DIR/last-run.status"
-  [[ "$code" == 0 ]] || echo 'BACKUP FAILED: inspect aq-backup logs.' >&2
+  [[ "$code" == 0 ]] || echo 'BACKUP FAILED: inspect atrigrid-backup logs.' >&2
 }
 trap status EXIT
 set -a
@@ -30,12 +31,14 @@ fi
 TIMESTAMP=$(date -u +%Y%m%d_%H%M%SZ)
 for database in relational telemetry; do
   if [[ "$database" == relational ]]; then
-    container=aq-postgres; username="$APP_DB_USERNAME"; dbname="$APP_DB_NAME"
+    service=postgres; username="$APP_DB_USERNAME"; dbname="$APP_DB_NAME"
   else
-    container=aq-timescaledb; username="$TSDB_USERNAME"; dbname="$TSDB_NAME"
+    service=timescaledb; username="$TSDB_USERNAME"; dbname="$TSDB_NAME"
   fi
   dump="$BACKUP_DIR/${database}_${TIMESTAMP}.dump"
   # Local Unix socket inside each DB container; no password in arguments or output.
+  container=$(docker compose --env-file "$AQ_ROOT/.env" -f "$COMPOSE_FILE" ps -q "$service")
+  [[ -n "$container" ]] || { echo "$service is not running." >&2; exit 1; }
   docker exec "$container" pg_dump -U "$username" -d "$dbname" -Fc -Z 6 > "$dump.partial"
   mv "$dump.partial" "$dump"
   printf '%s %s\n' "$(docker inspect --format '{{.Config.Image}} {{.Image}}' "$container")" "$username" > "$dump.image"

@@ -1,197 +1,245 @@
-# Production deployment — Netcup
+# Production deployment — netcup
 
-This runbook targets a **fresh Ubuntu 24.04 x86-64 Netcup root server**. There is
-one production host. Local Docker Compose is the pre-production test environment.
-The host is ordered manually; bootstrap installs the operating-system prerequisites.
-Application CD never updates backing services. No live infrastructure is created by a PR.
+From nothing to a running production server, then day-to-day operations. Written so
+that someone who did not set it up can follow it.
 
-Repository validation: `bash scripts/test-deployment.sh` exercises deployment and
-backup failures without Docker (also runs in CI). `python scripts/test-production.py`
-uses disposable Docker services to test authenticated startup, logical restores and
-offline MQTT delivery. It requires Bash; on Windows set `BASH_PATH` to Git Bash.
-Neither replaces checking bootstrap/SSH/firewall behavior on a disposable Ubuntu VM
-before applying it to the actual Netcup host.
+There is **one server** (a netcup VPS 1000: 4 vCPU, 8 GB RAM, Ubuntu 24.04) and **no
+staging**. The local `docker compose` stack is where changes are tried first.
 
-## 1. Order and bootstrap the host
-
-1. Order the server through Netcup and install Ubuntu 24.04. Keep console access.
-2. Generate separate SSH keys for the administrator and GitHub deployment. Keep
-   private keys off the server; copy only their public keys during bootstrap.
-3. Copy `infra/` and the two public keys to the server using its initial root access.
-   On the server, run:
-
-   ```bash
-   bash infra/bootstrap.sh admin.pub deploy.pub
-   ```
-
-   This installs Docker/Compose, automatic security updates, S3 upload tooling,
-   and a nightly backup schedule. It creates `admin` (passwordless sudo) and
-   `deploy` (Docker access, no sudo), `/opt/aq`, and persistent `/mnt/data` directories.
-   It does not format disks or replace database contents. Re-running preserves data.
-   Docker group membership is effectively root access: protect the deployment key.
-4. From a **new terminal**, confirm `ssh admin@HOST` and `sudo -n true` work.
-   Keep the original session open, then run `sudo bash infra/bootstrap.sh --lock-ssh`.
-   This disables password authentication and root SSH login. Use the Netcup console
-   if SSH access ever needs recovery.
-5. Check `sudo ufw status` and `sudo systemctl status aq-docker-firewall`.
-   Public ingress is limited to 22/tcp, 80/tcp, 443/tcp and 1700/udp. A separate
-   DOCKER-USER filter covers published ports which bypass UFW's INPUT chain.
-6. Point the dashboard domain and its `api.` subdomain at this host. Use an IPv4
-   address or DNS name for `DEPLOY_HOST`. Add AAAA records only if IPv6 is configured.
-
-## 2. Install release assets and secrets
-
-Copy the repository's `deploy/` directory to `/opt/aq/releases/bootstrap/deploy/`
-as `deploy` (create the parent directory first). On the host:
-
-```bash
-sudo -iu deploy
-ln -s /opt/aq/releases/bootstrap/deploy /opt/aq/deploy
-bash /opt/aq/deploy/scripts/setup-production-secrets.sh aq.tripolilabs.org admin@tripolilabs.org
-```
-
-The only plaintext application secret source is `/opt/aq/.env`, owned by `deploy`,
-mode `600`. The setup script appends missing values and preserves existing entries.
-The file is trusted shell input as well as Compose input: use `KEY='literal-value'`,
-with no embedded single quotes, multiline values, or shell commands. Generated
-passwords use URL-safe hex. Do not commit this file or put application secrets in GitHub.
-
-Edit `.env` on the server to supply:
-
-- `BACKUP_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and
-  `AWS_DEFAULT_REGION`. For non-AWS storage also set `BACKUP_S3_ENDPOINT=https://...`.
-  Grant the key upload access to this bucket's `logical/` prefix. Configure bucket
-  lifecycle separately; keep at least 30 days off-site as the initial policy.
-- The seven `GRAFANA_CLOUD_*` entries, using your Grafana Cloud endpoints, instance
-  IDs and write token. See [observability](../deploy/observability/README.md).
-
-Setup generates a Mosquitto salted password file under `/opt/aq/generated/mqtt/`.
-ChirpStack reads credentials from container environment variables; production TOML
-contains variable references, not passwords. PostgreSQL, Redis, MQTT and ChirpStack
-are internal to Docker. Ingestion subscribes at QoS 1 with a stable persistent session;
-ChirpStack publishes uplinks at QoS 1 so a brief ingestion restart can queue messages.
-The finite broker queue is not protection against arbitrarily long outages.
-
-Back up `.env` securely outside this server using your team's password manager.
-Database dumps do not contain these external service credentials. Credential rotation
-requires updating the corresponding database/broker account as well as `.env`;
-rerunning setup does not rotate live database passwords automatically.
-
-## 3. Publish images and start production for the first time
-
-After this PR merges, CI runs its existing quality and integration jobs. Successful
-CI for a `main` push triggers CD, which builds API, ingestion, dashboard and migration
-images, scans for fixable critical vulnerabilities, and publishes full commit SHA tags.
-A failed scan blocks deployment. No application deployment occurs until enabled.
-
-Choose the full 40-character SHA of a successful image publication. As `deploy`:
-
-```bash
-export IMAGE_SHA=FULL_40_CHARACTER_PUBLISHED_COMMIT_SHA
-# Default is ghcr.io/tripolilabs/air-quality; override if publishing under another owner.
-export IMAGE_PREFIX=ghcr.io/tripolilabs/air-quality
-compose=(docker compose --env-file /opt/aq/.env -f /opt/aq/deploy/compose/docker-compose.prod.yml)
-"${compose[@]}" config --quiet
-"${compose[@]}" up -d --wait postgres timescaledb redis mqtt chirpstack chirpstack-gateway-bridge
-bash /opt/aq/deploy/scripts/deploy.sh "$IMAGE_SHA"
-"${compose[@]}" up -d --no-deps caddy alloy
-```
-
-Public GHCR images need no login. For private packages, set `GHCR_USER` and pipe a
-short-lived package-read token into `deploy.sh`; it uses a temporary Docker config
-and removes it on exit. Ensure the repository's Actions token has package access.
-
-Both PostgreSQL 18 images mount `/var/lib/postgresql`. Retain `/mnt/data` across
-container recreation. Never use `down -v` as an update.
-Provision real gateways/devices through ChirpStack before expecting sensor data;
-production does not run the simulator. ChirpStack's web UI is not published; for
-administration use an SSH tunnel to its container address obtained on the server.
-
-Confirm the public dashboard, `/api/health`, live readings and Grafana telemetry.
-Caddy issues certificates and sets HSTS; certificates persist under `/mnt/data/caddy`.
-
-## 4. Enable automatic deployments
-
-In GitHub, create the `production` environment and configure protection rules as desired.
-Set these three secrets for that environment:
-
-| Secret | Value |
+| Path | What it does |
 | --- | --- |
-| `DEPLOY_HOST` | Host DNS name or IPv4 address |
-| `DEPLOY_SSH_KEY` | Private key corresponding to `deploy`'s authorized public key |
-| `DEPLOY_KNOWN_HOSTS` | Host key entry from `ssh-keyscan -H HOST` |
+| `infra/bootstrap.sh` | Sets up a fresh server once: Docker, users, firewall, updates, swap, backup schedule. |
+| `deploy/compose/` | The production Compose file. |
+| `deploy/caddy/` | HTTPS, the website's files, and `/api` to the live API. |
+| `deploy/chirpstack/`, `deploy/mqtt/` | ChirpStack and Mosquitto, with credentials from the server's `.env`. |
+| `deploy/scripts/deploy.sh` | Deploys one version with no downtime. |
+| `deploy/scripts/setup-production-secrets.sh` | Writes `/opt/atrigrid/.env` and the Mosquitto password file. |
+| `deploy/backups/backup-logical.sh` | Nightly dump of both databases, copied off the server. |
+| `scripts/db-restore-drill.sh` | Restores a backup into throwaway containers and checks it. |
+| `.github/workflows/deploy.yml` | Builds, scans and pushes the images after CI on `main`, then deploys. Also run by hand to roll back. |
 
-Verify the scanned host-key fingerprint against the server console before trusting
-it. The workflow enforces strict host-key checking; it never accepts a replacement
-key automatically. Set **repository variable** `DEPLOY_ENABLED=true` only after
-initial setup and validation. Leave it unset or false to build images without deploying.
+## How a deploy works
 
-Automatic deploys use the exact CI-tested SHA and skip superseded commits. GitHub
-serializes deployments; the host also uses `flock`. Release assets are retained under
-`/opt/aq/releases/`; `.env`, generated credentials and persistent data are never overwritten.
-The server pulls just four release images, runs migrations, then updates only
-`api ingestion dashboard` using `--no-deps`. Backing services, Caddy and Alloy remain
-running. Update those explicitly during a separately planned maintenance window.
+1. A merge to `main` runs CI.
+2. When CI passes, the deploy workflow builds four images (`atrigrid-api`,
+   `atrigrid-ingestion`, `atrigrid-migrate`, `atrigrid-site`), scans each with Trivy,
+   and only then pushes them to GHCR tagged with the commit SHA. An image that fails
+   the scan is never published, so it can never be deployed.
+3. The deploy job copies `deploy/` to `/opt/atrigrid/deploy` over SSH and runs
+   `deploy.sh <sha>`.
 
-All three application Docker health checks must pass before success is recorded in
-`/opt/aq/current_image_sha`. `/opt/aq/current_compose_dir` and the `/opt/aq/deploy`
-symlink identify the successful release. Retain older release directories: running
-backing services may still bind-mount their configuration files from those paths.
+Nothing is built on the server. GitHub holds no application secret, only the deploy key.
 
-## 5. Rollback and failures
+## No downtime
 
-- Image pull or migration failure: fail before updating applications. Inspect the
-  logs and migration state; an unsuccessful migration may have partially applied SQL.
-- Application startup or health failure: restore the previous successful application's
-  images and Compose configuration, verify health again, and fail the job even if
-  rollback succeeds. If rollback fails, the script reports operator intervention.
-- First deployment failure: there is no previous release. Leave containers available
-  for inspection; fix the fault and retry. Never mark the failed SHA successful.
-- Manual rollback: run **CD - Build & Deploy** with `workflow_dispatch` from `main`
-  and the full SHA of an already published release. It does not rebuild images.
-  The SHA must belong to `main` history and use this deployment layout.
+A deploy must never take the website offline, and should not fail a single request.
 
-Rollbacks do **not** reverse database migrations. Changes must preserve compatibility
-with the previous application release. Use expand/contract migrations; if a migration
-breaks that compatibility, plan a maintenance restore instead of assuming image rollback
-can fix it. Infrastructure/credential changes also require operator planning.
+| Part | How it is replaced |
+| --- | --- |
+| **Website** | It is plain files. The `site` image copies them into a volume that Caddy serves itself. New hashed files are added next to the old ones, and `index.html` is swapped last with an atomic rename. The site never depends on a running container, so it stays up even if the API is down. Old hashed files are kept for 30 days, so a tab opened before a deploy can still load them. |
+| **API** | It runs in one of two slots, **blue** or **green**. The new version starts in the idle slot. Caddy checks each slot's `/health/ready` every second and only sends requests to a slot that answered 200, so the new one gets nothing until it is ready. Then the old slot is told to drain (`/tmp/drain` makes its `/health/ready` answer 503, while `/health` stays 200), Caddy stops choosing it within a second, and it is stopped a few seconds later after finishing what it was handling. |
+| **Ingestion** | One instance, replaced in place. It keeps a persistent MQTT session with a fixed client id, and ChirpStack publishes at QoS 1, so uplinks that arrive during the few seconds it is down wait in Mosquitto and are delivered when it reconnects. |
+| **Postgres, TimescaleDB, Redis, Mosquitto, ChirpStack, Caddy** | Never restarted by a deploy. `deploy.sh` only starts them if they are missing. Caddy is only reloaded, which drops no connection. |
 
-## 6. Backups and recovery
+If the new API never becomes healthy, it is removed and the live one carries on
+untouched; the job fails and nothing changed for users. If the new ingestion is not
+healthy, the previous version is started again and the job fails.
+`/opt/atrigrid/.deploy.env` records which slot is live and which version each part runs.
 
-Bootstrap schedules backups at **02:00 UTC nightly** as `deploy`. Both databases get
-custom-format logical dumps, image-version metadata and SHA-256 checksums, uploaded
-to `logical/` in S3-compatible storage. A timestamped `.complete` marker is uploaded
-only after both sets succeed. Seven days are retained locally. Missing credentials,
-missing upload tools and upload errors fail the backup instead of silently skipping it.
+### The rule this depends on
+
+**Migrations must work with the version that is currently live**, because for a few
+seconds both API versions use the same database. Add first, remove later: add a column
+in one release, use it, drop the old one in a later release. Never rename or drop
+something the live code still reads.
+
+### Rehearsing a deploy locally
+
+Build the four images with a fake SHA, then run `deploy.sh` against a local folder with
+`SKIP_PULL=1 ATRIGRID_ROOT=<folder> COMPOSE_OVERRIDE=<override.yaml>`, where the override
+maps Caddy to free ports and replaces the `/mnt/data` paths. `scripts/test-deployment.sh`
+checks the script's failure paths without Docker; it runs in CI.
+
+## First-time setup
+
+### 1. Order the server
+
+Order a **VPS 1000** from netcup with **Ubuntu 24.04**, in Vienna or Nuremberg (closest
+to Lebanon). Keep access to the netcup console: it is the way back in if SSH breaks.
+
+### 2. Make two SSH keys
+
+On your own machine:
 
 ```bash
-bash /opt/aq/deploy/backups/backup-logical.sh
-cat /mnt/data/backups/logical/last-run.status
-journalctl -t aq-backup --since yesterday
+ssh-keygen -t ed25519 -f ~/.ssh/atrigrid_admin  -C atrigrid-admin             # yours
+ssh-keygen -t ed25519 -f ~/.ssh/atrigrid_deploy -N "" -C atrigrid-deploy      # GitHub's
 ```
 
-Monitor the last-run status and missing/stale completed backups. Existing application
-alert rules remain in `deploy/observability/provisioning/alerting/alerts.yaml`; configure
-Grafana contact points. Grafana Cloud does not automatically import local provisioning.
-Daily dumps imply up to approximately one day's loss following a host failure (longer
-if backups are failing). There is no PITR or automatic failover in Phase 1.
+### 3. Bootstrap the server
 
-Monthly, download a completed pair plus its `.image` and `.sha256` files to a machine
-with Docker and run the repository's restore drill:
+```bash
+scp infra/bootstrap.sh infra/docker-firewall.sh ~/.ssh/atrigrid_admin.pub ~/.ssh/atrigrid_deploy.pub root@SERVER:/root/
+ssh root@SERVER 'bash /root/bootstrap.sh /root/atrigrid_admin.pub /root/atrigrid_deploy.pub'
+```
+
+This installs Docker and automatic security updates, creates `admin` (sudo, key only)
+and `deploy` (Docker, no sudo), opens only 22/tcp, 80/tcp, 443/tcp and 1700/udp (also
+for Docker's published ports, which skip UFW otherwise), adds 2 GB of swap, caps
+container logs, schedules the nightly backup and creates `/opt/atrigrid` and `/mnt/data`.
+It is safe to run again.
+
+In a **new terminal**, check that you can get in as `admin`:
+
+```bash
+ssh -i ~/.ssh/atrigrid_admin admin@SERVER 'sudo -n true && echo ok'
+```
+
+Only then turn off password and root logins:
+
+```bash
+ssh -i ~/.ssh/atrigrid_admin admin@SERVER 'sudo bash /root/bootstrap.sh --lock-ssh'
+```
+
+`deploy` has no sudo, but being in the `docker` group is effectively root. That is why
+its key lives only in GitHub's secrets.
+
+### 4. Point the domain at the server
+
+Create `A` records for `DOMAIN` and `www.DOMAIN` pointing at the server's IPv4 address.
+Caddy gets the certificates by itself on the first start.
+
+### 5. Write the secrets on the server
+
+```bash
+scp -r deploy admin@SERVER:/tmp/atrigrid-deploy
+ssh admin@SERVER
+sudo install -d -o deploy -g deploy /opt/atrigrid/deploy
+sudo cp -r /tmp/atrigrid-deploy/. /opt/atrigrid/deploy/ && sudo chown -R deploy:deploy /opt/atrigrid/deploy
+sudo -iu deploy bash /opt/atrigrid/deploy/scripts/setup-production-secrets.sh DOMAIN you@example.com
+```
+
+This writes `/opt/atrigrid/.env` (owned by `deploy`, mode 600) with random passwords for
+both databases, Redis, ChirpStack and the three Mosquitto users, and the hashed Mosquitto
+password file. Running it again never changes an existing value.
+
+Then fill in the backup bucket (any S3-compatible storage, such as Cloudflare R2):
+`BACKUP_S3_BUCKET`, `BACKUP_S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`.
+
+```bash
+sudo -iu deploy nano /opt/atrigrid/.env
+```
+
+**Keep a copy of `.env` in a password manager.** It is not in Git and not in the backups.
+A database password is fixed the first time that database starts; changing it later in
+`.env` alone locks the apps out, so change it inside the database too.
+
+### 6. Connect GitHub
+
+In the repository's settings, under *Environments*, create `production` (you can require
+an approval before each deploy). Add:
+
+| Kind | Name | Value |
+| --- | --- | --- |
+| Environment secret | `DEPLOY_HOST` | The server's IPv4 address |
+| Environment secret | `DEPLOY_SSH_KEY` | The contents of `~/.ssh/atrigrid_deploy` (the private file) |
+| Environment secret | `DEPLOY_KNOWN_HOSTS` | The output of `ssh-keyscan -t ed25519 SERVER_IP` |
+| Repository variable | `DEPLOY_ENABLED` | `true` |
+
+`DEPLOY_KNOWN_HOSTS` pins the server's identity, so the workflow never trusts whoever
+happens to answer on that address. Compare its fingerprint with the netcup console first.
+Until `DEPLOY_ENABLED` is `true`, `main` builds and pushes images but skips the deploy.
+
+### 7. First deploy
+
+Run the **CD - Build & Deploy** workflow by hand with the full SHA of the latest `main`
+commit (or push to `main`). The first deploy also starts the databases, Mosquitto,
+ChirpStack and Caddy.
+
+Then check:
+
+- `https://DOMAIN` shows the site and `https://DOMAIN/api/health` answers `ok`;
+- ChirpStack's UI through a tunnel: `ssh -L 8080:127.0.0.1:8080 admin@SERVER`, then
+  open http://localhost:8080, change the default `admin` password, and add the gateway
+  and the devices;
+- readings arrive: `dc logs -f ingestion` (see below).
+
+## Operating it
+
+On the server, as `admin`:
+
+```bash
+cd /opt/atrigrid
+alias dc='sudo docker compose --env-file .env --env-file .deploy.env -f deploy/compose/docker-compose.prod.yml --profile blue --profile green'
+
+sudo cat .deploy.env     # which slot is live, and which version each part runs
+dc ps                    # what is running, and whether it is healthy
+dc logs -f api-blue      # the live API's log (api-green if green is live)
+dc logs -f ingestion     # uplinks as they are stored, one JSON line each
+```
+
+There is no monitoring stack. Every service logs to stdout, Docker keeps the last
+100 MB per container, and `dc logs` reads them.
+
+### Roll back
+
+Run the deploy workflow by hand with the SHA of the last good commit. It is an ordinary
+deploy, so it has no downtime either, and it brings back that commit's Compose file and
+configs too.
+
+Migrations only go forwards. If a release changed the database in a way older code
+cannot read, rolling back the code is not enough: ship a fix forward, or restore the
+backup taken before it.
+
+### Change a backing service
+
+A deploy never restarts Postgres, TimescaleDB, Redis, Mosquitto, ChirpStack or Caddy.
+To upgrade one or apply a changed config, do it by hand, at a quiet time:
+
+```bash
+dc pull mqtt && dc up -d mqtt
+```
+
+## Backups
+
+- **Nightly at 02:00 UTC**, `backup-logical.sh` dumps both databases (`pg_dump -Fc`),
+  records the image version and a checksum, and uploads them to the bucket under
+  `logical/`. A `.complete` marker is uploaded only after both succeed. Seven days are
+  kept on the server; keep at least 30 days in the bucket (a lifecycle rule).
+- A failure is written to `/mnt/data/backups/logical/last-run.status` and to the
+  system log.
+
+```bash
+sudo -iu deploy bash /opt/atrigrid/deploy/backups/backup-logical.sh   # run one now
+sudo cat /mnt/data/backups/logical/last-run.status
+journalctl -t atrigrid-backup --since yesterday
+```
+
+Daily dumps mean up to a day of readings can be lost if the server dies. There is no
+point-in-time recovery for now.
+
+### Restore drill (monthly)
+
+Download a completed pair with its `.image` and `.sha256` files, then on any machine
+with Docker:
 
 ```bash
 bash scripts/db-restore-drill.sh relational_TIMESTAMP.dump telemetry_TIMESTAMP.dump
 ```
 
-It starts isolated containers with no network or production volumes, verifies checksums,
-restores both databases and checks sensors, readings, the hypertable and hourly aggregate.
-Timescale restore calls `timescaledb_pre_restore()` before serial `pg_restore`, then
-`timescaledb_post_restore()` afterward. Do not use parallel `pg_restore -j`.
+It restores both into throwaway containers with no network, checks the sensors, the
+readings, the hypertable and the hourly aggregate, then deletes them. TimescaleDB needs
+`timescaledb_pre_restore()` before a serial `pg_restore` and `timescaledb_post_restore()`
+after; the drill does both. Never use `pg_restore -j` for it.
 
-For disaster recovery: bootstrap a replacement server; restore `.env` from secure
-storage; install retained release assets; start empty backing databases with the recorded
-image versions; restore each dump with `pg_restore --exit-on-error --no-owner --no-privileges`
-using its configured database user. For Timescale, create the extension and call the
-pre/post-restore functions as in the drill. Run the drill's validation queries, deploy
-the compatible application SHA, start Caddy/Alloy and verify public health and real
-uplinks before changing DNS. Restore to empty databases, never over a live workload.
+A restore you have never run is not a backup.
+
+### If the server is lost
+
+1. Order a new one and follow steps 1–5, putting `.env` back from the password manager
+   instead of running the secrets script.
+2. Start the empty databases: `dc up -d postgres timescaledb`.
+3. Restore each dump into them as the drill does (`pg_restore --exit-on-error --no-owner
+   --no-privileges`, with the TimescaleDB pre/post calls).
+4. Update `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS` in GitHub, run the deploy workflow,
+   and point the DNS at the new address.

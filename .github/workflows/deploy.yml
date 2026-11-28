@@ -1,5 +1,8 @@
 name: CD - Build & Deploy
 
+# After CI passes on main: build the images, scan them, push them, and deploy with no
+# downtime (deploy/scripts/deploy.sh). Run by hand with an older SHA to roll back.
+
 on:
   workflow_run:
     workflows: [CI]
@@ -44,7 +47,7 @@ jobs:
           [[ "$REQUESTED_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
           git merge-base --is-ancestor "$REQUESTED_SHA" origin/main
           echo "sha=$REQUESTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "prefix=ghcr.io/${REPOSITORY_OWNER,,}/air-quality" >> "$GITHUB_OUTPUT"
+          echo "prefix=ghcr.io/${REPOSITORY_OWNER,,}/atrigrid" >> "$GITHUB_OUTPUT"
 
   build-and-push:
     needs: release
@@ -63,9 +66,9 @@ jobs:
           - service: ingestion
             dockerfile: services/ingestion/Dockerfile
             target: prod
-          - service: dashboard
+          - service: site
             dockerfile: apps/dashboard/Dockerfile
-            target: prod
+            target: site
           - service: migrate
             dockerfile: packages/db/Dockerfile
             target: runner
@@ -143,15 +146,15 @@ jobs:
             fi
           fi
           ssh_opts=(-o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15)
-          release_dir="/opt/aq/releases/${IMAGE_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          # The deploy files ship with the version being deployed, so a rollback rolls them back too.
+          # Unpacked in place: running services mount folders from here (Caddy, ChirpStack), and a
+          # mounted folder must stay the same folder for them to see the new files.
+          tar -czf - deploy | ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" \
+            'mkdir -p /opt/atrigrid/deploy && tar -xzf - -C /opt/atrigrid/deploy --strip-components=1'
           # Client-side expansion is intentional; SHA/host are validated above.
           # shellcheck disable=SC2029
-          ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" "mkdir -p '$release_dir'"
-          # shellcheck disable=SC2029
-          tar -czf - deploy | ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" "tar -xzf - -C '$release_dir'"
-          # shellcheck disable=SC2029
           printf '%s\n' "$GHCR_TOKEN" | ssh "${ssh_opts[@]}" "deploy@$DEPLOY_HOST" \
-            "GHCR_USER='$GHCR_USER' IMAGE_PREFIX='$IMAGE_PREFIX' bash '$release_dir/deploy/scripts/deploy.sh' '$IMAGE_SHA'"
+            "GHCR_USER='$GHCR_USER' IMAGE_PREFIX='$IMAGE_PREFIX' bash /opt/atrigrid/deploy/scripts/deploy.sh '$IMAGE_SHA'"
       - name: Remove SSH material
         if: always()
         run: rm -f ~/.ssh/id_ed25519 ~/.ssh/known_hosts

@@ -24,7 +24,7 @@ def run(*args, input=None, check=True):
 
 
 def main():
-    project = "aq-review-" + uuid.uuid4().hex[:10]
+    project = "atrigrid-review-" + uuid.uuid4().hex[:10]
     (ROOT / "tmp").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=project, dir=ROOT / "tmp") as directory:
         work = Path(directory)
@@ -32,16 +32,19 @@ def main():
         keys = ["APP_DB_PASSWORD", "TSDB_PASSWORD", "REDIS_PASSWORD", "ADMIN_API_KEY",
                 "MQTT_CHIRPSTACK_PASSWORD", "MQTT_GATEWAY_BRIDGE_PASSWORD",
                 "MQTT_INGESTION_PASSWORD", "CHIRPSTACK_API_SECRET"]
-        env.write_text("IMAGE_SHA=" + "a" * 40 + "\n" +
+        env.write_text("DOMAIN=example.test\nACME_EMAIL=ops@example.test\n" +
                        "".join(key + "=testonly\n" for key in keys))
         config = json.loads(run("docker", "compose", "--env-file", str(env), "-f",
-                               "deploy/compose/docker-compose.prod.yml", "config", "--format", "json").stdout)
-        published = {(name, port["published"], port["protocol"])
+                               "deploy/compose/docker-compose.prod.yml", "--profile", "blue",
+                               "config", "--format", "json").stdout)
+        published = {(name, port.get("host_ip", ""), port["published"], port["protocol"])
                      for name, service in config["services"].items()
                      for port in service.get("ports", [])}
-        assert published == {("caddy", "80", "tcp"), ("caddy", "443", "tcp"),
-                             ("chirpstack-gateway-bridge", "1700", "udp")}, published
-        assert "MQTT_URL" not in config["services"]["api"]["environment"]
+        # Public: only Caddy and the gateway bridge. ChirpStack's UI only on the server's loopback.
+        assert published == {("caddy", "", "80", "tcp"), ("caddy", "", "443", "tcp"),
+                             ("caddy", "", "443", "udp"), ("chirpstack-gateway-bridge", "", "1700", "udp"),
+                             ("chirpstack", "127.0.0.1", "8080", "tcp")}, published
+        assert "MQTT_URL" not in config["services"]["api-blue"]["environment"]
         services = {key: config["services"][key] for key in
                     ["postgres", "timescaledb", "redis", "mqtt", "chirpstack", "chirpstack-gateway-bridge"]}
         volumes = {}
@@ -63,7 +66,7 @@ def main():
                         "redis": "/data", "mqtt": "/mosquitto/data"}[name])
                     volumes[name] = {}
         stack = work / "stack.json"
-        stack.write_text(json.dumps({"services": services, "networks": {"aq_net": {}}, "volumes": volumes}))
+        stack.write_text(json.dumps({"services": services, "volumes": volumes}))
         compose = ["docker", "compose", "-p", project, "-f", str(stack)]
         try:
             run(*compose, "up", "-d", "--wait", "--wait-timeout", "90")
@@ -71,21 +74,21 @@ def main():
             print("PASS: authenticated production backing services start; only intended ports are configured", flush=True)
             for database, service in [("relational", "postgres"), ("telemetry", "timescaledb")]:
                 container = project + "-" + service
-                dbname = "airquality" if database == "relational" else "telemetry"
+                dbname = "atrigrid" if database == "relational" else "telemetry"
                 for migration in sorted((ROOT / "packages/db/migrations" / database).glob("*.sql")):
                     run("docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1",
-                        "-U", "airquality", "-d", dbname, input=migration.read_bytes())
+                        "-U", "atrigrid", "-d", dbname, input=migration.read_bytes())
                 fixture = ("INSERT INTO sensors(device_id,name,latitude,longitude,neighborhood) "
                            "VALUES ('test-node','Test',34.4,35.8,'Test');" if database == "relational" else
                            "INSERT INTO readings(time,sensor_id,pm25,pm10,temperature,humidity,aqi) "
                            "VALUES (now(),'test-node',12,20,25,60,50);")
-                run("docker", "exec", container, "psql", "-v", "ON_ERROR_STOP=1", "-U", "airquality",
+                run("docker", "exec", container, "psql", "-v", "ON_ERROR_STOP=1", "-U", "atrigrid",
                     "-d", dbname, "-c", fixture)
                 dump = work / (database + ".dump")
-                dump.write_bytes(run("docker", "exec", container, "pg_dump", "-U", "airquality",
+                dump.write_bytes(run("docker", "exec", container, "pg_dump", "-U", "atrigrid",
                                      "-d", dbname, "-Fc").stdout)
                 metadata = run("docker", "inspect", "--format", "{{.Config.Image}} {{.Image}}", container).stdout.decode().strip()
-                Path(str(dump) + ".image").write_text(metadata + " airquality\n", newline="\n")
+                Path(str(dump) + ".image").write_text(metadata + " atrigrid\n", newline="\n")
                 Path(str(dump) + ".sha256").write_text(hashlib.sha256(dump.read_bytes()).hexdigest() + "  " + dump.name + "\n", newline="\n")
             bash = os.environ.get("BASH_PATH", "bash")
             drill_env = {**os.environ, "MSYS_NO_PATHCONV": "1"}
@@ -96,7 +99,7 @@ def main():
             broker = project + "-mqtt"
             topic = "application/test/device/test-node/event/up"
             subscribe = ["docker", "exec", broker, "mosquitto_sub", "-h", "localhost", "-u", "ingestion",
-                         "-P", "testonly", "-i", "aq-test-persistent", "-c", "-q", "1", "-t", topic, "-C", "1", "-W", "2"]
+                         "-P", "testonly", "-i", "atrigrid-test-persistent", "-c", "-q", "1", "-t", topic, "-C", "1", "-W", "2"]
             # Establish persistent subscription, time out/disconnect, publish offline, reconnect.
             first = run(*subscribe, check=False)
             assert first.returncode == 27, first.stderr.decode()

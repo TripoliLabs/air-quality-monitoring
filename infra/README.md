@@ -1,18 +1,14 @@
-# Infrastructure — Netcup
+# Infrastructure — netcup
 
-Order one Ubuntu 24.04 x86-64 Netcup root server manually. There is no separate
-staging host; use local Docker Compose to validate changes before production.
+One server, ordered by hand from netcup (VPS 1000, Ubuntu 24.04). There is no staging
+server and no OpenTofu: netcup has no official provider and the server is created once.
+Changes are tried on the local `docker compose` stack first.
 
-1. Copy this directory and the administrator/deployment SSH public keys to the host.
-2. As root, run `bash infra/bootstrap.sh admin.pub deploy.pub`.
-3. Confirm a new `admin` SSH session can run `sudo -n true`.
-4. Run `sudo bash infra/bootstrap.sh --lock-ssh` to disable root/password SSH login.
-5. Follow the [production runbook](../docs/production-deployment.md) for secrets,
-   backing services, application deployment, backups and recovery.
+- `bootstrap.sh`: run once as root on the fresh server (safe to run again). Docker,
+  automatic security updates, the `admin` and `deploy` users, the firewall, swap, log
+  limits, the nightly backup schedule, `/opt/atrigrid` and `/mnt/data`.
+  `bootstrap.sh --lock-ssh` then turns off password and root logins.
+- `docker-firewall.sh`: installed by bootstrap. Docker's published ports skip UFW, so
+  this applies the same allow-list (80, 443, 1700/udp) to them.
 
-Bootstrap is repeatable, preserves data, and never formats disks. It installs Docker,
-security updates, firewall rules (including Docker forwarded ingress), the two users,
-nightly backup scheduling and persistent storage directories on the server disk.
-The `deploy` account has no sudo, but Docker membership is effectively root access.
-Use the Netcup console as the SSH recovery path. Infrastructure maintenance remains
-an explicit administrator action; application CI/CD does not restart data services.
+Step-by-step instructions: [production runbook](../docs/production-deployment.md).

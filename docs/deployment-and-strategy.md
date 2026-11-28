@@ -42,11 +42,11 @@ be lost. Measure actual backhaul loss before investing in an on-prem server/buff
 
 ## 4. Observability
 
-Forward production metrics, traces and selected application logs through Alloy to
-Grafana Cloud. Retain the heavier LGTM stack for local development only. Configure
-Grafana credentials in the server's `.env`, import the existing alert rules and set
-contact points. Keep backup failure/staleness checks in the operational routine;
-a database dump on the same disk is not disaster recovery.
+No monitoring stack. Services log one JSON line per event to stdout; Docker keeps the
+last 100 MB per container and `docker compose logs` reads them over SSH. Node health
+comes in over LoRaWAN and shows on the dashboard's Network page. If alerts are ever
+needed, add Grafana Cloud then; don't self-host LGTM on the app server. Keep backup
+failure checks in the operational routine: a dump on the same disk is not disaster recovery.
 
 ## 5. Firmware: adding sensors, config, and deployment
 
@@ -110,33 +110,26 @@ You **cannot** push firmware over LoRa practically, but you **can** push small *
 
 ## 6. Deployment, backups and secrets
 
-Follow the runbook in this order: bootstrap, verify administrator SSH, lock SSH,
-install release assets, generate server secrets, configure S3/Grafana, start backing
-services, deploy the first published SHA, then enable GitHub deployment.
+One netcup server, no staging. Full steps: [`production-deployment.md`](production-deployment.md).
 
-PRs run the existing quality and integration checks. Successful CI for `main` triggers
-image builds and Trivy scans before publishing SHA-tagged images. The deployment job
-uses the `production` environment and only runs when repository variable
-`DEPLOY_ENABLED` is `true`. It uses SSH with a pinned host key, runs migrations and
-updates only the three application services. Health failures restore the preceding
-application release and fail the job. Manual dispatch accepts a published full SHA.
-Database migrations must remain compatible with the prior application version.
-
-Plaintext secrets live in `/opt/aq/.env` on the server (deploy-owned, mode 600).
-GitHub stores only `DEPLOY_HOST`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`; its
-short-lived `GITHUB_TOKEN` authenticates image pulls. No app secrets are transferred
-by CI. Keep an independent secure copy of `.env` for disaster recovery.
-
-Nightly `pg_dump` backups cover both databases, include checksums/image metadata,
-and must upload to S3-compatible storage. Keep seven days locally and configure
-at least 30 days off-site initially. Restore drills run monthly in isolated containers,
-including Timescale pre/post-restore functions. Phase 1 has no physical/WAL tier or
-point-in-time recovery; daily successful dumps bound the normal recovery point to
-roughly one day. Monitor failures and missing completed backup pairs.
+- **Delivery.** After CI passes on `main`, images are built, scanned (Trivy) and pushed to
+  GHCR tagged with the commit SHA. The deploy job (only when `DEPLOY_ENABLED` is `true`)
+  SSHes in as `deploy` with a pinned host key and runs `deploy/scripts/deploy.sh <sha>`.
+  Rolling back is the same workflow run by hand with an older SHA.
+- **No downtime.** The website is files served by Caddy, so it never goes down with a
+  container. The API is blue/green behind health-gated Caddy upstreams. Ingestion restarts
+  in place; uplinks wait in Mosquitto (QoS 1, persistent session). Databases, broker,
+  ChirpStack and Caddy are never restarted by a deploy. Migrations must work with the
+  version still live.
+- **Secrets** live only in `/opt/atrigrid/.env` on the server (owned by `deploy`, mode 600).
+  GitHub holds just `DEPLOY_HOST`, `DEPLOY_SSH_KEY` and `DEPLOY_KNOWN_HOSTS`.
+- **Backups.** Nightly `pg_dump` of both databases to S3-compatible storage, seven days
+  kept on the server, a monthly restore drill. No WAL/point-in-time tier for Phase 1, so a
+  lost server costs up to a day of readings.
 
 ## Next operational steps
 
 1. Order and bootstrap the server, then configure DNS and server-side credentials.
 2. Complete the first deployment, off-site backup and restore drill before enabling CD.
-3. Configure Grafana contact points and validate real gateway/sensor uplinks.
+3. Validate real gateway and sensor uplinks end to end.
 4. Continue the firmware and codec roadmap above independently of deployment work.

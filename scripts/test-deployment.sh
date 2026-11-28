@@ -3,72 +3,94 @@
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 work=$(mktemp -d)
-trap 'rm -rf -- "$work"' EXIT
+trap '[[ -n "${KEEP:-}" ]] || rm -rf -- "$work"' EXIT
 mkdir -p "$work/bin"
+# A fake docker: records every call, answers health checks per scenario, never touches Docker.
 cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 set -euo pipefail
-printf '%s %s\n' "${IMAGE_SHA:-}" "$*" >> "$AQ_ROOT/commands"
-if [[ "$1" == inspect ]]; then
-  case "$SCENARIO" in
-    unhealthy|rollback_failure|first_failure)
-      if [[ "$IMAGE_SHA" == "$NEW_SHA" || "$SCENARIO" == rollback_failure ]]; then echo unhealthy; exit 0; fi ;;
-  esac
-  echo healthy
-  exit 0
-fi
-[[ "$1" == compose ]] || exit 0
-shift 5 # compose --env-file FILE -f FILE
+printf '%s\n' "$*" >> "$ATRIGRID_ROOT/commands"
+tag_in_run() { grep "^$1=" "$ATRIGRID_ROOT/.deploy.run.env" | cut -d= -f2; }
 case "$1" in
-  ps) echo "container-${*: -1}" ;;
+  login|exec|image) exit 0 ;;
+  inspect)
+    id="${*: -1}"
+    if [[ "$*" == *Running* ]]; then echo true; exit 0; fi
+    case "$id" in
+      c-api-blue|c-api-green)
+        [[ "$SCENARIO" == api_unhealthy ]] && { echo unhealthy; exit 0; } ;;
+      c-ingestion)
+        [[ "$SCENARIO" == ingestion_unhealthy && "$(cat "$ATRIGRID_ROOT/ingestion")" == "$NEW_SHA" ]] && { echo unhealthy; exit 0; } ;;
+    esac
+    echo healthy; exit 0 ;;
+  compose) ;;
+  *) exit 0 ;;
+esac
+# Skip "compose --env-file A --env-file B -f F --profile x --profile y --profile z".
+shift 13
+case "$1" in
+  ps) echo "c-${*: -1}" ;;
   pull) [[ "$SCENARIO" != pull_failure ]] ;;
-  run) [[ "$SCENARIO" != migration_failure ]] ;;
-  up)
-    [[ "$*" == 'up -d --no-deps api ingestion dashboard' ]] || exit 99
-    [[ "$SCENARIO" != startup_failure || "$IMAGE_SHA" != "$NEW_SHA" ]] ;;
+  run) [[ "$SCENARIO" != migration_failure || "$*" != *migrate* ]] ;;
+  up) [[ "${*: -1}" == ingestion ]] && tag_in_run INGESTION_TAG > "$ATRIGRID_ROOT/ingestion"; exit 0 ;;
 esac
 MOCK
 chmod +x "$work/bin/docker"
 export PATH="$work/bin:$PATH"
 export NEW_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 OLD_SHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-export MAX_HEALTH_ATTEMPTS=1 HEALTH_INTERVAL_SEC=0
-for SCENARIO in success pull_failure migration_failure startup_failure unhealthy rollback_failure first_failure; do
-  export SCENARIO AQ_ROOT="$work/$SCENARIO"
-  mkdir -p "$AQ_ROOT"
-  touch "$AQ_ROOT/.env"
-  ln -s "$REPO_ROOT/deploy" "$AQ_ROOT/deploy"
-  if [[ "$SCENARIO" != first_failure ]]; then printf '%s\n' "$OLD_SHA" > "$AQ_ROOT/current_image_sha"; fi
-  result=0
-  bash "$AQ_ROOT/deploy/scripts/deploy.sh" "$NEW_SHA" > "$AQ_ROOT/output" 2>&1 || result=$?
-  if [[ "$SCENARIO" == success ]]; then
-    [[ "$result" == 0 && $(cat "$AQ_ROOT/current_image_sha") == "$NEW_SHA" ]]
-    [[ -L "$AQ_ROOT/deploy" ]]
-    [[ -f "$AQ_ROOT/deploy/compose/docker-compose.prod.yml" ]]
-  else
-    [[ "$result" != 0 ]]
-    if [[ "$SCENARIO" == first_failure ]]; then
-      [[ ! -e "$AQ_ROOT/current_image_sha" ]]
-    else
-      [[ $(cat "$AQ_ROOT/current_image_sha") == "$OLD_SHA" ]]
-    fi
-    case "$SCENARIO" in
-      pull_failure|migration_failure) if grep -q ' up ' "$AQ_ROOT/commands"; then exit 1; fi ;;
-      startup_failure|unhealthy) grep -q 'Rolled back applications' "$AQ_ROOT/output" ;;
-      rollback_failure) grep -q 'ROLLBACK FAILED' "$AQ_ROOT/output" ;;
-    esac
+export HEALTH_TIMEOUT=2 DRAIN_SECONDS=0
+live() { grep "^$1=" "$ATRIGRID_ROOT/.deploy.env" | cut -d= -f2; }
+for SCENARIO in first success pull_failure migration_failure api_unhealthy ingestion_unhealthy; do
+  export SCENARIO ATRIGRID_ROOT="$work/$SCENARIO"
+  mkdir -p "$ATRIGRID_ROOT"
+  touch "$ATRIGRID_ROOT/.env"
+  ln -s "$REPO_ROOT/deploy" "$ATRIGRID_ROOT/deploy"
+  if [[ "$SCENARIO" != first ]]; then
+    printf 'ACTIVE=blue\nBLUE_TAG=%s\nGREEN_TAG=unused\nINGESTION_TAG=%s\nSITE_TAG=%s\nMIGRATE_TAG=%s\n' \
+      "$OLD_SHA" "$OLD_SHA" "$OLD_SHA" "$OLD_SHA" > "$ATRIGRID_ROOT/.deploy.env"
+    cp "$ATRIGRID_ROOT/.deploy.env" "$ATRIGRID_ROOT/before"
   fi
-  # No broad stack updates, dependency starts, or database rollback commands.
-  if grep -E 'up .*--remove-orphans|down|run --rm migrate' "$AQ_ROOT/commands"; then exit 1; fi
-  echo "PASS: $SCENARIO"
+  result=0
+  bash "$ATRIGRID_ROOT/deploy/scripts/deploy.sh" "$NEW_SHA" > "$ATRIGRID_ROOT/output" 2>&1 || result=$?
+  commands="$ATRIGRID_ROOT/commands"
+  case "$SCENARIO" in
+    first)
+      [[ "$result" == 0 && $(live ACTIVE) == blue && $(live BLUE_TAG) == "$NEW_SHA" && $(live INGESTION_TAG) == "$NEW_SHA" ]]
+      if grep -q 'rm -sf api-' "$commands"; then exit 1; fi ;;
+    success)
+      [[ "$result" == 0 && $(live ACTIVE) == green && $(live GREEN_TAG) == "$NEW_SHA" && $(live INGESTION_TAG) == "$NEW_SHA" ]]
+      # The new slot was healthy before the old one was drained, and drained before it was stopped.
+      new_up=$(grep -n 'force-recreate api-green' "$commands" | cut -d: -f1)
+      drain=$(grep -n 'exec c-api-blue touch /tmp/drain' "$commands" | cut -d: -f1)
+      stop=$(grep -n 'rm -sf api-blue' "$commands" | cut -d: -f1)
+      (( new_up < drain && drain < stop )) ;;
+    pull_failure|migration_failure)
+      [[ "$result" != 0 ]] && cmp -s "$ATRIGRID_ROOT/before" "$ATRIGRID_ROOT/.deploy.env"
+      if grep -q -E 'force-recreate api-green|up -d --no-deps ingestion' "$commands"; then exit 1; fi ;;
+    api_unhealthy)
+      [[ "$result" != 0 ]] && cmp -s "$ATRIGRID_ROOT/before" "$ATRIGRID_ROOT/.deploy.env"
+      grep -q 'rm -sf api-green' "$commands"
+      if grep -q -E 'c-api-blue touch|rm -sf api-blue|run --rm site' "$commands"; then exit 1; fi ;;
+    ingestion_unhealthy)
+      [[ "$result" != 0 && $(live ACTIVE) == green && $(live INGESTION_TAG) == "$OLD_SHA" ]]
+      grep -q 'Ingestion rolled back' "$ATRIGRID_ROOT/output"
+      [[ $(cat "$ATRIGRID_ROOT/ingestion") == "$OLD_SHA" ]] ;;
+  esac
+  # A deploy never recreates the data services or tears the stack down.
+  if grep -E 'down|--remove-orphans|force-recreate (postgres|timescaledb|redis|mqtt|chirpstack|caddy)' "$commands"; then exit 1; fi
+  if [[ "$SCENARIO" != pull_failure ]]; then
+    grep -q 'up -d --no-recreate postgres timescaledb redis mqtt chirpstack chirpstack-gateway-bridge caddy' "$commands"
+  fi
+  echo "PASS: deploy $SCENARIO"
 done
-export AQ_ROOT="$work/locked"
-mkdir -p "$AQ_ROOT"; touch "$AQ_ROOT/.env"
-exec 8>"$AQ_ROOT/deploy.lock"
+export ATRIGRID_ROOT="$work/locked"
+mkdir -p "$ATRIGRID_ROOT"; touch "$ATRIGRID_ROOT/.env"
+exec 8>"$ATRIGRID_ROOT/deploy.lock"
 flock -n 8
-if bash "$REPO_ROOT/deploy/scripts/deploy.sh" "$NEW_SHA" > "$AQ_ROOT/output" 2>&1; then exit 1; fi
-grep -q 'Another deployment is running' "$AQ_ROOT/output"
-[[ ! -e "$AQ_ROOT/commands" ]]
+if bash "$REPO_ROOT/deploy/scripts/deploy.sh" "$NEW_SHA" > "$ATRIGRID_ROOT/output" 2>&1; then exit 1; fi
+grep -q 'Another deployment is running' "$ATRIGRID_ROOT/output"
+[[ ! -e "$ATRIGRID_ROOT/commands" ]]
 echo 'PASS: concurrent deployment rejected'
 if bash "$REPO_ROOT/deploy/scripts/deploy.sh" 'main; echo unsafe' >/dev/null 2>&1; then exit 1; fi
 echo 'PASS: invalid SHA rejected'
@@ -82,19 +104,20 @@ MOCK
 cat > "$work/bin/docker" <<'MOCK'
 #!/usr/bin/env bash
 case "$1" in
+  compose) echo fixture-container ;;
   exec) [[ "$SCENARIO" != dump_failure ]] || exit 1; printf 'fixture dump\n' ;;
   inspect) printf 'postgres:18-alpine sha256:fixture\n' ;;
 esac
 MOCK
 chmod +x "$work/bin/aws" "$work/bin/docker"
 for SCENARIO in success missing_config dump_failure upload_failure; do
-  export SCENARIO AQ_ROOT="$work/backup-$SCENARIO"
-  backup_dir="$AQ_ROOT/backups"
+  export SCENARIO ATRIGRID_ROOT="$work/backup-$SCENARIO" AQ_ROOT="$work/backup-$SCENARIO"
+  backup_dir="$ATRIGRID_ROOT/backups"
   mkdir -p "$backup_dir"
   cat > "$AQ_ROOT/.env" <<'ENV'
-APP_DB_USERNAME=airquality
-APP_DB_NAME=airquality
-TSDB_USERNAME=airquality
+APP_DB_USERNAME=atrigrid
+APP_DB_NAME=atrigrid
+TSDB_USERNAME=atrigrid
 TSDB_NAME=telemetry
 BACKUP_S3_BUCKET=test-bucket
 BACKUP_S3_ENDPOINT=https://storage.example.test

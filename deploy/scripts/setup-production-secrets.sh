@@ -3,7 +3,7 @@
 # The .env file is trusted shell input: KEY='value', no command substitutions.
 set -euo pipefail
 umask 077
-AQ_ROOT="${AQ_ROOT:-/opt/aq}"
+AQ_ROOT="${ATRIGRID_ROOT:-/opt/atrigrid}"
 [[ $(id -un) == deploy ]] || { echo 'Run as deploy (sudo -iu deploy).' >&2; exit 1; }
 ENV_FILE="$AQ_ROOT/.env"
 mkdir -p "$AQ_ROOT"
@@ -17,19 +17,17 @@ add_default() {
     printf "%s='%s'\n" "$key" "$value" >> "$ENV_FILE"
   fi
 }
-add_default DOMAIN "${1:-aq.tripolilabs.org}"
-add_default ACME_EMAIL "${2:-admin@tripolilabs.org}"
-add_default APP_DB_USERNAME airquality
-add_default APP_DB_NAME airquality
-add_default TSDB_USERNAME airquality
+add_default DOMAIN "${1:?Usage: setup-production-secrets.sh <domain> <acme-email>}"
+add_default ACME_EMAIL "${2:?Usage: setup-production-secrets.sh <domain> <acme-email>}"
+add_default APP_DB_USERNAME atrigrid
+add_default APP_DB_NAME atrigrid
+add_default TSDB_USERNAME atrigrid
 add_default TSDB_NAME telemetry
 for key in APP_DB_PASSWORD TSDB_PASSWORD REDIS_PASSWORD ADMIN_API_KEY \
   MQTT_CHIRPSTACK_PASSWORD MQTT_GATEWAY_BRIDGE_PASSWORD MQTT_INGESTION_PASSWORD CHIRPSTACK_API_SECRET; do
   add_default "$key" "$(openssl rand -hex 24)"
 done
-for key in BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY \
-  GRAFANA_CLOUD_API_TOKEN GRAFANA_CLOUD_TEMPO_ENDPOINT GRAFANA_CLOUD_TEMPO_USER \
-  GRAFANA_CLOUD_PROM_URL GRAFANA_CLOUD_PROM_USER GRAFANA_CLOUD_LOKI_URL GRAFANA_CLOUD_LOKI_USER; do
+for key in BACKUP_S3_BUCKET BACKUP_S3_ENDPOINT AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
   add_default "$key" ''
 done
 add_default AWS_DEFAULT_REGION us-east-1
@@ -57,5 +55,5 @@ done
 docker run --rm -v "$password_tmp:/tmp/passwd" eclipse-mosquitto:2 \
   sh -c 'mosquitto_passwd -U /tmp/passwd && chmod 600 /tmp/passwd && chown 1883:1883 /tmp/passwd'
 mv -f "$password_tmp" "$AQ_ROOT/generated/mqtt/mosquitto.passwd"
-echo "Secrets preserved/generated in $ENV_FILE. Configure S3 and Grafana values before startup."
+echo "Secrets preserved/generated in $ENV_FILE. Fill in the backup bucket values before relying on backups."
 echo "Broker password changes require an explicit broker reload/restart; application CD does not do that."
