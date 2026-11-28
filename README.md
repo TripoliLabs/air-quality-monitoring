@@ -127,10 +127,10 @@ Lebanon faces severe air quality challenges from:
 │  │  NestJS (REST API)             │            │
 │  └────┬───────────────────────────┘            │
 │       │                                          │
-│  ┌────▼──────────┐  ┌────────────────┐        │
-│  │ Vue.js        │  │ Alloy →        │        │
-│  │ Dashboard     │  │ Grafana Cloud  │        │
-│  └───────────────┘  └────────────────┘        │
+│  ┌────▼──────────┐                             │
+│  │ Vue.js        │                             │
+│  │ Dashboard     │                             │
+│  └───────────────┘                             │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -154,7 +154,7 @@ Lebanon faces severe air quality challenges from:
 | **Frontend** | Vue.js | 3.5+ | Lightweight, reactive, intuitive API |
 | **Build Tool** | Vite | 8+ | Fast HMR, optimized builds |
 | **Maps** | MapLibre GL JS | 6+ | Open source, no API keys, WebGL-accelerated |
-| **Observability** | OpenTelemetry + Grafana Alloy → Grafana Cloud | - | Off-box telemetry survives incidents; LGTM stack is local-only |
+| **Logs** | Structured JSON to stdout | - | Read with `docker compose logs`; no monitoring stack to run |
 | **Hosting** | Hetzner Cloud (self-hosted VMs) | - | ~$15–25/mo per box; staging (simulator) + prod (real hardware) |
 
 ---
@@ -174,12 +174,11 @@ atrigrid/
 │   ├── domain/           # @aq/domain — AQI calc, types
 │   ├── contracts/        # @aq/contracts — Zod schemas
 │   ├── db/               # @aq/db — Drizzle (relational + telemetry)
-│   ├── telemetry-codec/  # @aq/telemetry-codec — LoRa payload codec
-│   └── observability/    # @aq/observability — logger / OTel
+│   └── telemetry-codec/  # @aq/telemetry-codec — LoRa payload codec
 ├── firmware/             # ESP32 sensor firmware (C++, PlatformIO)
 ├── edge/chirpstack/      # ChirpStack (LoRaWAN) configuration
 ├── infra/                # OpenTofu (Hetzner)
-├── deploy/               # observability stack + on-prem provisioning
+├── deploy/               # on-prem provisioning
 ├── database/ · mqtt/     # local Postgres init · Mosquitto config
 ├── hardware/ · docs/     # BOMs / documentation
 ├── turbo.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json
@@ -228,7 +227,6 @@ pnpm install        # installs all workspaces (backend, frontend)
 **4. Start the backing services:**
 ```bash
 docker compose up -d                          # default stack
-docker compose --profile observability up -d  # + Alloy/Grafana/Prometheus/Loki/Tempo
 ```
 
 This starts:

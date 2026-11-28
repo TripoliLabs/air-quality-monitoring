@@ -32,6 +32,7 @@ import type {
   DataSourceKind,
   HourlyPoint,
   NetworkHourlyPoint,
+  NodeHealth,
   Reading,
   Sensor,
 } from '../types';
@@ -54,6 +55,8 @@ interface NetworkSeries {
 
 export const useAirStore = defineStore('air', () => {
   const sensors = shallowRef<Sensor[]>([]);
+  /** How each node is doing (signal, lost uplinks, restarts), by sensor id. */
+  const health = shallowRef<Record<string, NodeHealth>>({});
   const latest = reactive<Record<string, Reading>>({});
   const source = ref<DataSourceKind | null>(null);
   const connection = ref<ConnectionState>('connecting');
@@ -153,6 +156,17 @@ export const useAirStore = defineStore('air', () => {
     }
   }
 
+  /** Node health is extra detail: a failure keeps what we have and never blocks the page. */
+  async function refreshHealth(): Promise<void> {
+    if (!service) return;
+    try {
+      const list = await service.getNodeHealth();
+      health.value = Object.fromEntries(list.map((h) => [h.sensorId, h]));
+    } catch {
+      // Keep what we have; the next refresh will try again.
+    }
+  }
+
   async function refreshSensors(): Promise<void> {
     if (!service) return;
     try {
@@ -241,6 +255,7 @@ export const useAirStore = defineStore('air', () => {
       for (const reading of readings) applyReading(reading, false);
       now.value = serverNow();
       ready.value = true;
+      void refreshHealth();
 
       stopRealtime ??= service.subscribe({
         onReading: (reading) => applyReading(reading, true),
@@ -252,6 +267,7 @@ export const useAirStore = defineStore('air', () => {
           setInterval(() => {
             unknownDevices.clear();
             void refreshSensors();
+            void refreshHealth();
             void syncClock();
             refreshSeries();
           }, SENSOR_REFRESH_MS),
@@ -376,6 +392,7 @@ export const useAirStore = defineStore('air', () => {
 
   return {
     sensors,
+    health,
     latest,
     source,
     connection,

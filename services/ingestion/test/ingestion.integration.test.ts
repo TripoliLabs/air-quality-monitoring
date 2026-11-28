@@ -3,7 +3,8 @@
  * Publishes a ChirpStack uplink to the broker and asserts the ingestion service
  * decoded the codec payload, computed the AQI, and persisted + cached the reading
  * (observed via the API's Redis-backed latest endpoint), and that a node's config
- * report is cached for the server to confirm against (read from Redis directly).
+ * report is cached for the server to confirm against (read from Redis directly),
+ * and that a node's link quality and health report reach the API.
  *   pnpm --filter @aq/ingestion test:integration
  */
 import {
@@ -11,6 +12,8 @@ import {
   ConfigResult,
   DownlinkOpcode,
   encodeConfigReport,
+  encodeHealthReport,
+  HEALTH_REPORT_FPORT,
   encodeUplink,
   PRESENT_PM,
 } from '@aq/telemetry-codec';
@@ -199,5 +202,90 @@ describe('ingestion integration', () => {
     // A config report is not a reading.
     const res = await fetch(`${API}/sensors/${configEui}/latest`);
     expect(res.status).toBe(404);
+  }, 20_000);
+
+  it('records link quality, lost uplinks and the health report', async () => {
+    const client = await new Promise<MqttClient>((resolve, reject) => {
+      const c = connect(MQTT_URL);
+      c.on('connect', () => resolve(c));
+      c.on('error', reject);
+    });
+
+    // A fresh device per run, so earlier runs cannot affect the counts.
+    const eui = `eeeeeeee${Math.floor(Math.random() * 0xffffffff)
+      .toString(16)
+      .padStart(8, '0')}`;
+    const send = (fPort: number, fCnt: number, bytes: Uint8Array): void => {
+      const uplink = {
+        deviceInfo: { devEui: eui, deviceName: 'health-test' },
+        fPort,
+        fCnt,
+        data: Buffer.from(bytes).toString('base64'),
+        time: new Date().toISOString(),
+        rxInfo: [
+          { gatewayId: 'ac1f09fffe0000aa', rssi: -118, snr: -12.5 },
+          { gatewayId: 'ac1f09fffe0000bb', rssi: -95, snr: 3.25 },
+        ],
+      };
+      client.publish(`application/${APP}/device/${eui}/event/up`, JSON.stringify(uplink), {
+        qos: 1,
+      });
+    };
+
+    send(
+      2,
+      1,
+      encodeUplink({
+        pm25: 20,
+        pm10: 30,
+        temperature: 24,
+        humidity: 50,
+        pressure: 1012,
+        batteryMv: 3900,
+      }),
+    );
+    await sleep(500);
+    // fCnt 2 never arrives: one uplink lost.
+    send(
+      HEALTH_REPORT_FPORT,
+      3,
+      encodeHealthReport({
+        firmwareVersion: '0.2.0',
+        resetReason: 'panic',
+        uptimeMinutes: 4,
+        pmFailures: 1,
+        envFailures: 0,
+        joins: 1,
+        uplinkFailures: 0,
+      }),
+    );
+
+    type Health = {
+      deviceId: string;
+      gatewayId?: string;
+      snr?: number;
+      recent: { uplinksReceived: number; uplinksLost: number; boots: number };
+      report?: { firmwareVersion: string; resetReason: string; uptimeMinutes: number };
+    };
+    let node: Health | undefined;
+    for (let i = 0; i < 30; i++) {
+      const res = await fetch(`${API}/sensors/health`);
+      if (res.status === 200) {
+        node = ((await res.json()) as Health[]).find((h) => h.deviceId === eui);
+        if (node?.report) break;
+      }
+      await sleep(400);
+    }
+    await client.endAsync();
+
+    expect(node?.report, 'the health report did not reach the API in time').toBeTruthy();
+    expect(node?.gatewayId).toBe('ac1f09fffe0000bb'); // the stronger of the two
+    expect(node?.snr).toBe(3.25);
+    expect(node?.recent).toEqual({ uplinksReceived: 2, uplinksLost: 1, boots: 1 });
+    expect(node?.report).toMatchObject({
+      firmwareVersion: '0.2.0',
+      resetReason: 'panic',
+      uptimeMinutes: 4,
+    });
   }, 20_000);
 });

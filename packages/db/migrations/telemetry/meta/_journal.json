@@ -15,6 +15,13 @@
       "when": 1782594931333,
       "tag": "0001_timescale_hypertable",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795894324223,
+      "tag": "0002_node_health",
+      "breakpoints": true
     }
   ]
 }

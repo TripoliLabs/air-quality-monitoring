@@ -1,7 +1,14 @@
 import { io, type Socket } from 'socket.io-client';
 import { slugify } from '../lib/format';
 import { arabicPlaceName } from '../lib/places';
-import type { HourlyPoint, NetworkHourlyPoint, Reading, Sensor } from '../types';
+import type {
+  HourlyPoint,
+  NetworkHourlyPoint,
+  NodeHealth,
+  ResetReason,
+  Reading,
+  Sensor,
+} from '../types';
 import type { RealtimeHandlers, SensorService } from './sensor-service';
 
 /** Shapes the API returns (see @aq/contracts and apps/api). */
@@ -53,6 +60,15 @@ interface ApiNetworkBucket {
   sensorCount: number;
 }
 
+interface ApiNodeHealth {
+  deviceId: string;
+  rssi?: number;
+  snr?: number;
+  gatewayId?: string;
+  recent: { uplinksReceived: number; uplinksLost: number; lossPercent?: number; boots: number };
+  report?: { firmwareVersion: string; resetReason: ResetReason; bootedAt: string };
+}
+
 const REQUEST_TIMEOUT_MS = 12_000;
 
 export class ApiError extends Error {
@@ -98,6 +114,21 @@ export function toReading(r: ApiReading): Reading | null {
     aqi: r.aqi,
     batteryMv: r.batteryMv ?? undefined,
     signalStrength: r.signalStrength ?? undefined,
+  };
+}
+
+export function toNodeHealth(h: ApiNodeHealth): NodeHealth {
+  const bootedAt = h.report ? Date.parse(h.report.bootedAt) : Number.NaN;
+  return {
+    sensorId: key(h.deviceId),
+    rssi: h.rssi,
+    snr: h.snr,
+    gatewayId: h.gatewayId,
+    lossPercent: h.recent.lossPercent,
+    boots: h.recent.boots,
+    firmware: h.report?.firmwareVersion,
+    resetReason: h.report?.resetReason,
+    bootedAt: Number.isNaN(bootedAt) ? undefined : bootedAt,
   };
 }
 
@@ -176,6 +207,10 @@ export class HttpSensorService implements SensorService {
       maxAqi: b.maxAqi,
       sensors: b.sensorCount,
     }));
+  }
+
+  async getNodeHealth(): Promise<NodeHealth[]> {
+    return (await this.get<ApiNodeHealth[]>('/sensors/health')).map(toNodeHealth);
   }
 
   async getServerTime(): Promise<number> {

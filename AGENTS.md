@@ -18,7 +18,7 @@ This file provides guidance to AI coding agents when working with code in this r
 >
 > **Deployment & hosting strategy:** see [`docs/deployment-and-strategy.md`](docs/deployment-and-strategy.md)
 > — Netcup (self-hosted, production only), self-hosted Timescale (TigerData retired),
-> Mosquitto, Alloy → Grafana Cloud, backups, secrets delivery, firmware roadmap.
+> Mosquitto, no monitoring stack, backups, secrets delivery, firmware roadmap.
 >
 > **Production deployment & runbooks:** see [`docs/production-deployment.md`](docs/production-deployment.md)
 > — netcup bootstrap, no-downtime deploys, server-side secrets, backups (issue #51).
@@ -74,7 +74,7 @@ ESP32 Sensors → LoRaWAN Gateway → ChirpStack → MQTT
 **Frontend:** Vue.js 3.5+ + Vite 8+ + Tailwind CSS 4 (own components and design tokens; no UI kit)
 **Maps:** MapLibre GL JS 6+ + OpenStreetMap tiles (open source, no API keys)
 **Charts:** Apache ECharts (better for real-time time-series data)
-**Observability:** OpenTelemetry → Grafana Alloy → **Grafana Cloud** (prod) · self-hosted LGTM stack local-only (dev)
+**Logs:** structured JSON to stdout, read with `docker compose logs` · no monitoring stack (add Grafana Cloud later if ever needed)
 **Orchestration:** Docker Compose (local + production) · Ubuntu bootstrap on **Netcup**
 
 ### Tooling
@@ -117,8 +117,7 @@ atrigrid/
 │   ├── domain/            # @aq/domain — AQI calc, units, core types
 │   ├── contracts/         # @aq/contracts — Zod schemas (DTOs + events)
 │   ├── db/                # @aq/db — Drizzle: relational + telemetry clients/schema
-│   ├── telemetry-codec/   # @aq/telemetry-codec — LoRa payload spec + decoder
-│   └── observability/     # @aq/observability — logger / OTel init
+│   └── telemetry-codec/   # @aq/telemetry-codec — LoRa payload spec + decoder
 ├── firmware/              # ESP32 firmware (ports & adapters)
 │   ├── core/              #   portable C: sensor HAL + payload codec + downlink config (host- & target-buildable)
 │   ├── sim/               #   host adapter: simulated PMS7003/BME280 + entrypoint (used by the simulator)
@@ -129,7 +128,6 @@ atrigrid/
 │   └── chirpstack/        # ChirpStack v4 config (gateway)
 ├── infra/                 # Netcup bootstrap + Docker ingress firewall
 ├── deploy/
-│   ├── observability/     # LGTM stack configs (Prometheus, Grafana provisioning)
 │   └── onprem/            # gateway-box provisioning (ansible/cloud-init)
 ├── database/init/         # local Postgres init (pg_trgm for ChirpStack)
 ├── mqtt/                  # local Mosquitto config
@@ -234,7 +232,6 @@ host (`pnpm dev`) for hot-reload. Uses profiles to keep the default lean.
 
 ```bash
 docker compose up -d                              # full stack: data plane + migrate (one-shot) + api/ingestion/dashboard + simulator
-docker compose --profile observability up -d      # + Grafana / Prometheus / Loki
 docker compose logs -f ingestion                  # watch readings being ingested
 docker compose up -d --scale simulator=0          # run without the traffic simulator
 docker compose down                               # Stop (add -v to wipe volumes + DB schema)

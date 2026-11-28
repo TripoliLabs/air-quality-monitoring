@@ -1,9 +1,10 @@
-import type { Sensor, SensorStatus } from '@aq/contracts';
-import { type RelationalDb, sensors, type TelemetryDb } from '@aq/db';
+import type { NodeHealth, Sensor, SensorStatus } from '@aq/contracts';
+import { listNodeHealth, type RelationalDb, sensors, type TelemetryDb } from '@aq/db';
 import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, type SQL, sql } from 'drizzle-orm';
 import { RELATIONAL_DB, TELEMETRY_DB } from '../database/database.module';
 import type { CreateSensorDto, UpdateSensorDto } from '../dto';
+import { toNodeHealth } from './node-health';
 
 export interface UnregisteredDevice {
   deviceId: string;
@@ -148,6 +149,15 @@ export class SensorsService {
    */
   async retire(deviceId: string): Promise<Sensor> {
     return this.update(deviceId, { status: 'retired' });
+  }
+
+  /**
+   * How every node that has sent anything is doing: signal, gateway, lost uplinks,
+   * and its own health report (firmware, last boot, error counts).
+   */
+  async findHealth(): Promise<NodeHealth[]> {
+    const rows = await listNodeHealth(this.telemetry);
+    return rows.map(toNodeHealth);
   }
 
   /**

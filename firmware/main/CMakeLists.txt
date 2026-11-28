@@ -13,6 +13,7 @@ idf_component_register(
     "../core/aq_node.c"
     "../core/aq_downlink.c"
     "../core/aq_config.c"
+    "../core/aq_health.c"
     "../adapters/esp32/i2c_esp32.c"
     "../adapters/esp32/pmu_esp32.c"
     "../adapters/esp32/config_store_esp32.c"

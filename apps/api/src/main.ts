@@ -1,6 +1,4 @@
-import './tracing';
 import 'reflect-metadata';
-import { shutdownTelemetry } from '@aq/observability';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,12 +7,11 @@ import helmet from 'helmet';
 import { cleanupOpenApiDoc, ZodValidationPipe } from 'nestjs-zod';
 import { AppModule } from './app.module';
 
-/** Close Nest (runs onModuleDestroy) then OTel, so the process exits cleanly. */
+/** Close Nest (runs onModuleDestroy) so the process exits cleanly. */
 function installGracefulShutdown(app: INestApplication): void {
   const shutdown = async (signal: string): Promise<void> => {
     Logger.log(`received ${signal}, shutting down`, 'Bootstrap');
     await app.close();
-    await shutdownTelemetry();
     process.exit(0);
   };
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
