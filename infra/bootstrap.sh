@@ -86,8 +86,14 @@ install -d -m 755 /mnt/data
 for directory in postgres timescale redis mosquitto caddy/data caddy/config; do
   mkdir -p "/mnt/data/$directory"
 done
-# Official images initialize database ownership themselves; never chown existing DBs.
-chmod 700 /mnt/data/postgres /mnt/data/timescale
+# Both database images run as uid 70 (postgres) and must be able to enter their folder.
+# Only an empty folder is touched: an existing database is never chowned.
+for directory in /mnt/data/postgres /mnt/data/timescale; do
+  if [[ -z "$(ls -A "$directory")" ]]; then
+    chown 70:70 "$directory"
+    chmod 700 "$directory"
+  fi
+done
 chown 999:999 /mnt/data/redis
 chown 1883:1883 /mnt/data/mosquitto
 install -d -m 700 -o deploy -g deploy /mnt/data/backups /mnt/data/backups/logical
