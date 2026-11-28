@@ -136,9 +136,10 @@ const issues = computed((): Issue[] => {
         :key="item.key"
         class="min-w-0 p-4 sm:p-6"
       >
-        <dt class="flex items-center gap-2 text-sm text-ink-2">
-          <span class="inline-block shrink-0" :class="item.shape" />
-          <span class="truncate">{{ item.label }}</span>
+        <!-- Two lines of room, so a long label wraps instead of being cut and the numbers stay level. -->
+        <dt class="flex min-h-10 items-start gap-2 text-sm leading-5 text-ink-2 sm:min-h-0">
+          <span class="mt-1.5 inline-block shrink-0" :class="item.shape" />
+          <span>{{ item.label }}</span>
         </dt>
         <dd class="num mt-1 text-3xl font-semibold sm:text-4xl">
           <span v-if="ready" :key="counts[item.key]" class="settle inline-block">{{
