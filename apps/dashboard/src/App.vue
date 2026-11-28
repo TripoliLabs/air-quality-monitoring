@@ -4,7 +4,11 @@ import { useRoute } from 'vue-router';
 import AppFooter from './components/AppFooter.vue';
 import AppHeader from './components/AppHeader.vue';
 import AppTabBar from './components/AppTabBar.vue';
+import InstallCard from './components/InstallCard.vue';
+import InstallSheet from './components/InstallSheet.vue';
+import OfflineNotice from './components/OfflineNotice.vue';
 import StateBlock from './components/StateBlock.vue';
+import UpdateToast from './components/UpdateToast.vue';
 import { useLocale } from './composables/useLocale';
 import { applyTitle } from './router';
 import { useAirStore } from './stores/air';
@@ -40,6 +44,7 @@ onMounted(() => void store.start());
       {{ t('connection.demo') }} — {{ t('connection.demoHint') }}
     </p>
     <AppHeader />
+    <OfflineNotice />
 
     <main id="content" class="flex-1 md:pb-0" :class="inAir ? 'pb-20' : ''">
       <StateBlock
@@ -59,5 +64,9 @@ onMounted(() => void store.start());
 
     <AppFooter class="md:pb-0" :class="inAir ? 'pb-16' : ''" />
     <AppTabBar v-if="inAir" />
+
+    <InstallCard :above-tab-bar="inAir" />
+    <UpdateToast :above-tab-bar="inAir" />
+    <InstallSheet />
   </div>
 </template>

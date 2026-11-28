@@ -17,7 +17,7 @@ const inAir = computed(() => route.meta.section === 'air');
 
 <template>
   <header
-    class="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/75"
+    class="app-chrome sticky top-0 z-40 border-b border-line/70 bg-bg/85 pt-[env(safe-area-inset-top)] backdrop-blur-md supports-[backdrop-filter]:bg-bg/75"
   >
     <div class="shell flex h-14 items-center gap-3 sm:h-16 sm:gap-6 md:max-lg:gap-3">
       <RouterLink
