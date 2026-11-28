@@ -12,7 +12,7 @@ both build routes below use them.
 
 | Path | What |
 |------|------|
-| `core/` | Portable C: sensor HAL, payload codec, downlink config, remote-config state (host- and target-buildable) |
+| `core/` | Portable C: sensor HAL, payload codec, downlink config, remote-config state, health report (host- and target-buildable) |
 | `adapters/esp32/` | On-target drivers: PMS7003, BME280, AXP2101 PMU, LoRaWAN, NVS config store |
 | `src/main.cpp` | On-target entrypoint |
 | `main/` | ESP-IDF `main` component (source list + RadioLib dependency) |
@@ -25,7 +25,7 @@ make -C firmware test
 ```
 
 This includes `test/test_vectors.c`, which runs the payload encoder, the
-downlink parser and the config report against the test vectors in
+downlink parser, the config report and the health report against the test vectors in
 `packages/telemetry-codec/vectors/`.
 The TypeScript codec's tests read the same files, so a payload or downlink
 change made on one side only fails CI. Change the vectors first, then both codecs.
@@ -95,6 +95,36 @@ says `out_of_range`. A failed report is not retried, so if no report arrives,
 send the command again. After a cold boot the node also sends one report, after
 its first reading, with the settings it loaded from flash. The logic lives in
 `core/aq_config.c`, so the host build and the simulator run the same decisions.
+
+## Health report
+
+LoRa carries a few dozen bytes, so a node cannot send logs. Instead it sends a
+16-byte health report on fPort 12 after every real boot (power-on, crash, reset
+button; not a wake from deep sleep) and then once a day. It is its own short
+wake, about 2 minutes after the uplink before it, so it never replaces a
+reading; a pending config report goes first.
+
+| Bytes | Field |
+|-------|-------|
+| 0 | report version (1) |
+| 1–3 | firmware version, major.minor.patch (`AQ_FW_VERSION_*`, override with `-D`) |
+| 4 | why it last booted: 0 unknown, 1 power on, 2 reset button, 3 software, 4 crash, 5 watchdog, 6 brownout, 7 deep sleep, 8 other |
+| 5–8 | uptime since that boot, minutes (uint32 LE) |
+| 9–10 | particle sensor read failures since boot (uint16 LE) |
+| 11–12 | temperature/humidity sensor read failures since boot (uint16 LE) |
+| 13 | LoRaWAN join attempts since boot (uint8) |
+| 14–15 | uplinks that failed to send since boot (uint16 LE) |
+
+Counters stop at their maximum instead of wrapping. The logic lives in
+`core/aq_health.c`; the shared vectors are in
+`packages/telemetry-codec/vectors/health.csv`.
+
+On the server, ingestion stores the report with the radio side of every uplink
+(signal and SNR from the strongest gateway, and lost uplinks from gaps in the
+frame counter) in the `node_health` table. The API serves it at
+`GET /sensors/health`, and the dashboard's Network page shows it, with warnings
+for a node that restarts often or recently crashed, loses more than 10% of its
+messages, or has a weak signal.
 
 ## Wiring the sensors (T-Beam V1.2)
 
@@ -170,5 +200,6 @@ Not yet verified on hardware: the sensor rail (DCDC3) on the header's 3.3 V
 pins, the PMS7003 UART and BME280 I2C drivers with real sensors attached,
 battery readings, deep-sleep current, session restore across wake cycles, and
 remote configuration (a downlink applied, reported on fPort 11 and kept across a
-power cut). The SX1262 variant of the T-Beam needs a different radio class and
+power cut), and the health report on fPort 12 (reset reasons and uptime as the
+board reports them). The SX1262 variant of the T-Beam needs a different radio class and
 pin map.

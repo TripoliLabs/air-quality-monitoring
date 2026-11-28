@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   decodeConfigReport,
+  decodeHealthReport,
   decodeDownlink,
   decodeUplink,
   type DecodedPayload,
   type DownlinkCommand,
   encodeConfigReport,
   encodeDownlink,
+  encodeHealthReport,
   encodeUplink,
   PAYLOAD_LENGTH,
   PAYLOAD_VERSION,
@@ -135,5 +137,34 @@ describe('config report codec', () => {
     });
     expect(() => decodeConfigReport(Uint8Array.of(2, ...bytes.subarray(1)))).toThrow(/version/);
     expect(() => decodeConfigReport(Uint8Array.of(1, 9, ...bytes.subarray(2)))).toThrow(/result/);
+  });
+});
+
+describe('health report', () => {
+  const report = {
+    firmwareVersion: '0.2.0',
+    resetReason: 'panic' as const,
+    uptimeMinutes: 61,
+    pmFailures: 1,
+    envFailures: 0,
+    joins: 2,
+    uplinkFailures: 3,
+  };
+
+  it('round-trips', () => {
+    expect(decodeHealthReport(encodeHealthReport(report))).toEqual({ version: 1, ...report });
+  });
+
+  it('reads a reset code newer than this decoder as "other"', () => {
+    const bytes = encodeHealthReport(report);
+    bytes[4] = 42;
+    expect(decodeHealthReport(bytes).resetReason).toBe('other');
+  });
+
+  it('rejects a short report, an unknown version and a bad firmware version', () => {
+    const bytes = encodeHealthReport(report);
+    expect(() => decodeHealthReport(bytes.subarray(0, 15))).toThrow(/too short/);
+    expect(() => decodeHealthReport(Uint8Array.of(2, ...bytes.subarray(1)))).toThrow(/version/);
+    expect(() => encodeHealthReport({ ...report, firmwareVersion: '1.2' })).toThrow(RangeError);
   });
 });

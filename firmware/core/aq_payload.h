@@ -39,8 +39,8 @@
 #define AQ_PAYLOAD_LEN 13
 #define AQ_PAYLOAD_VERSION 1
 
-/* Readings go up on fPort 2; config downlinks and reports use their own ports
- * (AQ_DOWNLINK_FPORT, AQ_REPORT_FPORT). */
+/* Readings go up on fPort 2; config downlinks, config reports and health reports
+ * use their own ports (AQ_DOWNLINK_FPORT 10, AQ_REPORT_FPORT 11, AQ_HEALTH_FPORT 12). */
 #define AQ_DATA_FPORT 2
 
 /* Sensor-presence bits (high nibble of byte 12). */

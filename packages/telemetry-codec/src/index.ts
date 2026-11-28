@@ -252,3 +252,84 @@ export function encodeConfigReport(r: Omit<ConfigReport, 'version'>): Uint8Array
   view.setInt16(7, r.tempOffsetX100, true);
   return bytes;
 }
+
+// ── Health report (uplink, firmware → server) ───────────────────────────────
+// How a node is doing, sent after every boot and then daily. Mirrors
+// firmware/core/aq_health.{h,c}. Sent on fPort HEALTH_REPORT_FPORT, 16 bytes LE:
+//   [version:1][fwMajor:1][fwMinor:1][fwPatch:1][resetReason:1][uptimeMin:u32]
+//   [pmFailures:u16][envFailures:u16][joins:u8][uplinkFailures:u16]
+// Counters run from the last boot and stop at their maximum instead of wrapping.
+
+export const HEALTH_REPORT_FPORT = 12;
+export const HEALTH_REPORT_LENGTH = 16;
+export const HEALTH_REPORT_VERSION = 1;
+
+/** Why the node last booted, indexed by the firmware's AQ_RESET_* code. */
+export const RESET_REASONS = [
+  'unknown',
+  'power_on', // power applied, or the battery recovered
+  'external', // the reset button
+  'software', // the firmware restarted itself
+  'panic', // a crash
+  'watchdog', // the firmware hung
+  'brownout', // the supply sagged too low
+  'deep_sleep', // RTC state lost across a sleep
+  'other',
+] as const;
+export type ResetReason = (typeof RESET_REASONS)[number];
+
+export interface HealthReport {
+  version: number;
+  /** "major.minor.patch" */
+  firmwareVersion: string;
+  resetReason: ResetReason;
+  uptimeMinutes: number;
+  pmFailures: number;
+  envFailures: number;
+  joins: number;
+  uplinkFailures: number;
+}
+
+export function decodeHealthReport(bytes: Uint8Array): HealthReport {
+  if (bytes.length < HEALTH_REPORT_LENGTH) {
+    throw new Error(
+      `Health report too short: expected ${HEALTH_REPORT_LENGTH}, got ${bytes.length}`,
+    );
+  }
+  const version = bytes[0];
+  if (version !== HEALTH_REPORT_VERSION) {
+    throw new Error(`Unsupported health report version ${version}`);
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return {
+    version,
+    firmwareVersion: `${bytes[1]}.${bytes[2]}.${bytes[3]}`,
+    // A code newer than this decoder still decodes; it just reads as "other".
+    resetReason: RESET_REASONS[bytes[4]] ?? 'other',
+    uptimeMinutes: view.getUint32(5, true),
+    pmFailures: view.getUint16(9, true),
+    envFailures: view.getUint16(11, true),
+    joins: bytes[13],
+    uplinkFailures: view.getUint16(14, true),
+  };
+}
+
+/** Encode a health report as the firmware would (used by tests and tooling). */
+export function encodeHealthReport(r: Omit<HealthReport, 'version'>): Uint8Array {
+  const fw = r.firmwareVersion.split('.').map(Number);
+  if (fw.length !== 3 || fw.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
+    throw new RangeError(`firmwareVersion must be major.minor.patch, got ${r.firmwareVersion}`);
+  }
+  const reason = RESET_REASONS.indexOf(r.resetReason);
+  const bytes = new Uint8Array(HEALTH_REPORT_LENGTH);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = HEALTH_REPORT_VERSION;
+  bytes.set(fw, 1);
+  bytes[4] = reason < 0 ? RESET_REASONS.indexOf('other') : reason;
+  view.setUint32(5, r.uptimeMinutes, true);
+  view.setUint16(9, r.pmFailures, true);
+  view.setUint16(11, r.envFailures, true);
+  bytes[13] = r.joins;
+  view.setUint16(14, r.uplinkFailures, true);
+  return bytes;
+}

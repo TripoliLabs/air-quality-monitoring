@@ -16,7 +16,8 @@
  * says how long it would deep-sleep, scaled here so the default 300 s interval
  * takes SIM_INTERVAL_MS. Config downlinks are handed to the firmware, which
  * applies or rejects them and confirms with a config report on fPort 11, exactly
- * as a real node does. A simulator restart is a power cycle: each node cold-boots
+ * as a real node does. Each node also sends its health report on fPort 12 after
+ * every boot and then daily, as the firmware decides. A simulator restart is a power cycle: each node cold-boots
  * but keeps the settings it stored, as a real node keeps them in flash. Recreate
  * the container (or set a fresh SIM_STATE_DIR) for nodes straight from the factory.
  */
@@ -32,7 +33,9 @@ import {
   DOWNLINK_FPORT,
   decodeConfigReport,
   decodeDownlink,
+  decodeHealthReport,
   encodeDownlink,
+  HEALTH_REPORT_FPORT,
 } from '@aq/telemetry-codec';
 import { enqueueDownlink, provision } from './chirpstack';
 import { SemtechGateway } from './gateway';
@@ -99,7 +102,7 @@ async function runFirmware(args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-/** Run one wake of the node firmware: a reading on fPort 2, or a config report. */
+/** Run one wake of the node firmware: a reading on fPort 2, a config report or a health report. */
 async function wakeFirmware(
   stateFile: string,
   boot: boolean,
@@ -268,6 +271,13 @@ async function main(): Promise<void> {
             msg: 'config report sent',
             devEui: session.devEui,
             report: decodeConfigReport(new Uint8Array(out.payload)),
+          });
+        } else if (out.fPort === HEALTH_REPORT_FPORT) {
+          log({
+            level: 'info',
+            msg: 'health report sent',
+            devEui: session.devEui,
+            report: decodeHealthReport(new Uint8Array(out.payload)),
           });
         } else {
           readingsSent += 1;

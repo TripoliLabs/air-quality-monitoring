@@ -1,4 +1,11 @@
-import type { DataSourceKind, HourlyPoint, NetworkHourlyPoint, Reading, Sensor } from '../types';
+import type {
+  DataSourceKind,
+  HourlyPoint,
+  NetworkHourlyPoint,
+  NodeHealth,
+  Reading,
+  Sensor,
+} from '../types';
 
 export interface RealtimeHandlers {
   /** A sensor reported. */
@@ -27,6 +34,8 @@ export interface SensorService {
    * With `neighborhood` (the name as the source spells it), only its sensors.
    */
   getNetworkHourly(days: number, neighborhood?: string): Promise<NetworkHourlyPoint[]>;
+  /** How every node that has sent anything is doing (signal, lost uplinks, restarts). */
+  getNodeHealth(): Promise<NodeHealth[]>;
   /** The data source's current time, epoch milliseconds. */
   getServerTime(): Promise<number>;
   /** Stream live readings. Returns a function that stops the stream. */

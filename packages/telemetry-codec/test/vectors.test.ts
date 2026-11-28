@@ -5,13 +5,16 @@ import {
   type ConfigResult,
   type DownlinkCommand,
   decodeConfigReport,
+  decodeHealthReport,
   decodeDownlink,
   decodeUplink,
   encodeConfigReport,
   encodeDownlink,
+  encodeHealthReport,
   encodeUplink,
   PRESENT_ENV,
   PRESENT_PM,
+  RESET_REASONS,
 } from '../src/index';
 
 // The vectors in ../vectors are shared with the firmware: firmware/test/test_vectors.c
@@ -138,5 +141,31 @@ describe('shared config report vectors', () => {
 
   it.each(vectors)('encodes $name to the expected bytes', (v) => {
     expect(toHex(encodeConfigReport(toReport(v)))).toBe(v.hex);
+  });
+});
+
+describe('health report vectors (health.csv)', () => {
+  const vectors = loadVectors('health.csv');
+
+  const toReport = (v: Row) => ({
+    firmwareVersion: v.fw,
+    resetReason: RESET_REASONS[Number(v.reset_reason)],
+    uptimeMinutes: Number(v.uptime_min),
+    pmFailures: Number(v.pm_failures),
+    envFailures: Number(v.env_failures),
+    joins: Number(v.joins),
+    uplinkFailures: Number(v.uplink_failures),
+  });
+
+  it('loads the vector file', () => {
+    expect(vectors.length).toBeGreaterThan(0);
+  });
+
+  it.each(vectors)('decodes $name', (v) => {
+    expect(decodeHealthReport(fromHex(v.hex))).toEqual({ version: 1, ...toReport(v) });
+  });
+
+  it.each(vectors)('encodes $name to the expected bytes', (v) => {
+    expect(toHex(encodeHealthReport(toReport(v)))).toBe(v.hex);
   });
 });

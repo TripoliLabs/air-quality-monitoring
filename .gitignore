@@ -474,8 +474,6 @@ calibration-data/
 # ChirpStack data
 chirpstack-data/
 
-# Grafana data
-grafana-data/
 
 # Monitoring data
 monitoring-data/

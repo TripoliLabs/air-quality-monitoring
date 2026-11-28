@@ -1,0 +1,28 @@
+# Shared health-report test vectors: the contract between the firmware encoder
+# (firmware/core/aq_health.c) and the server decoder (packages/telemetry-codec).
+# The report is the uplink on fPort 12 that says how a node is doing: sent after
+# every boot and then daily. Both test suites read this file:
+#   firmware/test/test_vectors.c            encode(state) must equal `hex`
+#   packages/telemetry-codec/test/vectors.test.ts
+#                                           decode(`hex`) must equal the columns,
+#                                           and encode(columns) must equal `hex`
+#
+# Columns
+#   name             unique label, shown on failure
+#   fw               firmware version, major.minor.patch
+#   reset_reason     why the node last booted: 0 unknown, 1 power on, 2 reset
+#                    button, 3 software, 4 crash, 5 watchdog, 6 brownout,
+#                    7 deep sleep, 8 other
+#   uptime_min       minutes since that boot (the node counts seconds in a
+#                    uint32, so it tops out at 71582788 minutes)
+#   pm_failures      particle sensor read failures since boot
+#   env_failures     temperature/humidity sensor read failures since boot
+#   joins            LoRaWAN join attempts since boot
+#   uplink_failures  uplinks that failed to send since boot
+#   hex              the 16 report bytes, little-endian
+name,fw,reset_reason,uptime_min,pm_failures,env_failures,joins,uplink_failures,hex
+fresh_boot,0.2.0,1,0,0,0,1,0,01000200010000000000000000010000
+after_a_day,0.2.0,1,1440,2,0,1,1,0100020001a005000002000000010100
+crash,1.4.12,4,17,0,0,0,0,0101040c041100000000000000000000
+watchdog_with_failures,0.2.0,5,90061,513,258,3,7,0100020005cd5f010001020201030700
+saturated,255.255.255,6,71582788,65535,65535,255,65535,01ffffff0644444404ffffffffffffff
