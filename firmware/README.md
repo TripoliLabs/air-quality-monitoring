@@ -12,7 +12,7 @@ both build routes below use them.
 
 | Path | What |
 |------|------|
-| `core/` | Portable C: sensor HAL, payload codec, downlink config, remote-config state (host- and target-buildable) |
+| `core/` | Portable C: sensor HAL, payload codec, downlink config, remote-config state, health report (host- and target-buildable) |
 | `adapters/esp32/` | On-target drivers: PMS7003, BME280, AXP2101 PMU, LoRaWAN, NVS config store |
 | `src/main.cpp` | On-target entrypoint |
 | `main/` | ESP-IDF `main` component (source list + RadioLib dependency) |
@@ -25,7 +25,7 @@ make -C firmware test
 ```
 
 This includes `test/test_vectors.c`, which runs the payload encoder, the
-downlink parser and the config report against the test vectors in
+downlink parser, the config report and the health report against the test vectors in
 `packages/telemetry-codec/vectors/`.
 The TypeScript codec's tests read the same files, so a payload or downlink
 change made on one side only fails CI. Change the vectors first, then both codecs.
@@ -96,6 +96,84 @@ send the command again. After a cold boot the node also sends one report, after
 its first reading, with the settings it loaded from flash. The logic lives in
 `core/aq_config.c`, so the host build and the simulator run the same decisions.
 
+## Health report
+
+LoRa carries a few dozen bytes, so a node cannot send logs. Instead it sends a
+16-byte health report on fPort 12 after every real boot (power-on, crash, reset
+button; not a wake from deep sleep) and then once a day. It is its own short
+wake, about 2 minutes after the uplink before it, so it never replaces a
+reading; a pending config report goes first.
+
+| Bytes | Field |
+|-------|-------|
+| 0 | report version (1) |
+| 1–3 | firmware version, major.minor.patch (`AQ_FW_VERSION_*`, override with `-D`) |
+| 4 | why it last booted: 0 unknown, 1 power on, 2 reset button, 3 software, 4 crash, 5 watchdog, 6 brownout, 7 deep sleep, 8 other |
+| 5–8 | uptime since that boot, minutes (uint32 LE) |
+| 9–10 | particle sensor read failures since boot (uint16 LE) |
+| 11–12 | temperature/humidity sensor read failures since boot (uint16 LE) |
+| 13 | LoRaWAN join attempts since boot (uint8) |
+| 14–15 | uplinks that failed to send since boot (uint16 LE) |
+
+Counters stop at their maximum instead of wrapping. The logic lives in
+`core/aq_health.c`; the shared vectors are in
+`packages/telemetry-codec/vectors/health.csv`.
+
+On the server, ingestion stores the report with the radio side of every uplink
+(signal and SNR from the strongest gateway, and lost uplinks from gaps in the
+frame counter) in the `node_health` table. The API serves it at
+`GET /sensors/health`, and the dashboard's Network page shows it, with warnings
+for a node that restarts often or recently crashed, loses more than 10% of its
+messages, or has a weak signal.
+
+## Wiring the sensors (T-Beam V1.2)
+
+No extra board is needed: the header has a pin for every sensor wire. Pin roles
+below are from LilyGO's [V1.2 schematic](https://github.com/Xinyuan-LilyGO/LilyGo-LoRa-Series/blob/master/schematic/LilyGo_TBeam_V1.2.pdf).
+The V1.2 header order differs from the widely shared V1.1 pin map (21 and 22,
+for example, are swapped), so go by the labels printed on the board.
+
+| Header | Pins (schematic order) |
+|--------|------------------------|
+| U12 | VSYS · GND · 2 · 13 · 14 · 25 · 33 · 32 · 35 · 15 · RST · 39 · 36 |
+| U14 | TX · RX · 23 · 4 · 0 · GND · 3.3 V · GND · 22 · 21 · 3.3 V · LoRa DIO2 · LoRa DIO1 |
+
+| Part | Connection |
+|------|------------|
+| BME280 | VCC → 3.3 V · GND → GND · SDA → 21 · SCL → 22 (I2C address 0x76; CSB and SDO left free) |
+| MiniBoost 5 V | IN → the other 3.3 V pin · GND → GND · OUT → PMS7003 VCC |
+| PMS7003 | VCC → MiniBoost OUT · GND → MiniBoost GND · TX → 13 · RX ← 14 (3.3 V logic) |
+
+That uses 3 GND pins (one each) and both 3.3 V pins; nothing is spliced. The
+sensors connect through 4-pin JST-XH plugs so a broken one can be swapped on the
+pole.
+
+**Power.** Both 3.3 V pins come from the AXP2101's DCDC3 rail (`VCC_2_5V` on the
+schematic). `esp32_pmu_init()` sets it to 3.3 V and switches it on at every boot,
+and logs a warning if the read-back doesn't match. The rail stays on through
+deep sleep: switching it off would leave the unpowered BME280's I2C pull-ups
+dragging the shared bus, which the PMU itself sits on, towards ground. The
+PMS7003's fan is put to sleep with a serial command between readings instead.
+
+Two pins to avoid for power:
+
+- **"5V" (VSYS)** is the PMU's system rail. It follows the battery at night and
+  rises towards the USB/panel voltage in the sun, so it is not a steady 5 V.
+- There is **no battery pin** on the header.
+
+The MiniBoost draws roughly 170 mA from the 3.3 V rail while the PMS7003's fan
+runs (about 100 mA at 5 V); to be measured on the bench.
+
+## Radio power (Lebanon)
+
+Lebanon's TRA specification for short-range devices (TRATS013) allows 25 mW
+e.i.r.p. (14 dBm) across most of 863–870 MHz, less than the 16 dBm the EU868
+plan permits. The node sets its transmit power to 12 dBm at every wake
+(`AQ_LORA_TX_POWER_DBM`), which with the T-Beam's stock antenna (about 2 dBi)
+stays within 14 dBm e.i.r.p. Re-check this if a higher-gain antenna is fitted.
+The TRA's published notes on duty cycle and licensing for this band are
+incomplete; keep the EU868 1% duty cycle, which the firmware already respects.
+
 ## Running without sensors
 
 A node whose sensors have all failed, or a bench board with none wired, still
@@ -118,8 +196,10 @@ Verified on a LILYGO T-Beam V1.2 868 MHz (SX1276, AXP2101) against a Dragino
 DLOS8N gateway and ChirpStack: PMU bring-up, radio init on the default pin map,
 OTAA join, and an uplink on fPort 2 decoded by ingestion.
 
-Not yet verified on hardware: the PMS7003 UART and BME280 I2C drivers with real
-sensors attached, battery readings, deep-sleep current, session restore across
-wake cycles, and remote configuration (a downlink applied, reported on fPort 11
-and kept across a power cut). The SX1262 variant of the T-Beam needs a different radio
-class and pin map.
+Not yet verified on hardware: the sensor rail (DCDC3) on the header's 3.3 V
+pins, the PMS7003 UART and BME280 I2C drivers with real sensors attached,
+battery readings, deep-sleep current, session restore across wake cycles, and
+remote configuration (a downlink applied, reported on fPort 11 and kept across a
+power cut), and the health report on fPort 12 (reset reasons and uptime as the
+board reports them). The SX1262 variant of the T-Beam needs a different radio class and
+pin map.

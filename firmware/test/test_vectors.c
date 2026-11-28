@@ -6,6 +6,7 @@
 
 #include "../core/aq_config.h"
 #include "../core/aq_downlink.h"
+#include "../core/aq_health.h"
 #include "../core/aq_payload.h"
 #include "test_framework.h"
 
@@ -15,6 +16,7 @@
 #define UPLINK_FIELDS 18
 #define DOWNLINK_FIELDS 5
 #define REPORT_FIELDS 7
+#define HEALTH_FIELDS 9
 
 static const char *vector_dir = DEFAULT_VECTOR_DIR;
 
@@ -217,6 +219,53 @@ static void test_report_vectors(void) {
     TEST_ASSERT(checked > 0);
 }
 
+static void test_health_vectors(void) {
+    FILE *f = open_vectors("health.csv");
+    if (f == NULL) return;
+
+    char line[MAX_LINE];
+    int checked = 0;
+    while (fgets(line, sizeof(line), f) != NULL) {
+        if (!is_vector_line(line)) continue;
+        char *col[MAX_FIELDS];
+        if (split_fields(line, col) != HEALTH_FIELDS) {
+            fail_vector("health.csv", col[0], "wrong number of columns");
+            continue;
+        }
+        unsigned major, minor, patch;
+        if (sscanf(col[1], "%u.%u.%u", &major, &minor, &patch) != 3) {
+            fail_vector("health.csv", col[0], "fw is not major.minor.patch");
+            continue;
+        }
+        uint8_t expected[AQ_HEALTH_LEN];
+        if (parse_hex(col[8], expected, sizeof(expected)) != AQ_HEALTH_LEN) {
+            fail_vector("health.csv", col[0], "hex is not AQ_HEALTH_LEN bytes");
+            continue;
+        }
+
+        aq_health_t h;
+        aq_health_init(&h, (uint8_t)strtoul(col[2], NULL, 10));
+        h.uptime_s = (uint32_t)strtoul(col[3], NULL, 10) * 60u;
+        h.pm_failures = (uint16_t)strtoul(col[4], NULL, 10);
+        h.env_failures = (uint16_t)strtoul(col[5], NULL, 10);
+        h.joins = (uint8_t)strtoul(col[6], NULL, 10);
+        h.uplink_failures = (uint16_t)strtoul(col[7], NULL, 10);
+
+        uint8_t actual[AQ_HEALTH_LEN];
+        aq_health_encode(&h, (uint8_t)major, (uint8_t)minor, (uint8_t)patch, actual);
+        tf_assertions++;
+        if (memcmp(expected, actual, AQ_HEALTH_LEN) != 0) {
+            tf_failed++;
+            printf("  FAIL health.csv [%s]: expected %s, got ", col[0], col[8]);
+            for (int i = 0; i < AQ_HEALTH_LEN; i++) printf("%02x", actual[i]);
+            printf("\n");
+        }
+        checked++;
+    }
+    fclose(f);
+    TEST_ASSERT(checked > 0);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1) {
         vector_dir = argv[1];
@@ -225,5 +274,6 @@ int main(int argc, char **argv) {
     RUN_TEST(test_uplink_vectors);
     RUN_TEST(test_downlink_vectors);
     RUN_TEST(test_report_vectors);
+    RUN_TEST(test_health_vectors);
     TEST_SUMMARY();
 }

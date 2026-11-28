@@ -7,12 +7,11 @@ import { AQI_CATEGORIES } from '../lib/aqi';
 
 const { t, n } = useLocale();
 const aqi = useAqi();
-const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
+const REPO = 'https://github.com/TripoliLabs/atrigrid';
 
 const steps = ['measure', 'send', 'process', 'show'] as const;
 const built = ['solar', 'radio', 'open'] as const;
 const measures = ['pm25', 'pm10', 'temperature', 'humidity'] as const;
-const hardware = ['board', 'particles', 'climate', 'power'] as const;
 </script>
 
 <template>
@@ -98,15 +97,9 @@ const hardware = ['board', 'particles', 'climate', 'power'] as const;
     </section>
 
     <div class="grid grid-cols-1 gap-x-12 gap-y-10 border-t pt-10 lg:grid-cols-2">
-      <section aria-labelledby="hardware-title">
-        <h2 id="hardware-title" class="text-2xl">{{ t('about.hardwareTitle') }}</h2>
-        <ul class="mt-3 divide-y divide-line">
-          <li v-for="part in hardware" :key="part" class="py-3">
-            {{ t(`about.hardware.${part}`) }}
-          </li>
-        </ul>
-        <h3 class="mt-8 text-lg">{{ t('about.limitsTitle') }}</h3>
-        <p class="mt-1.5 max-w-prose text-[0.9375rem] text-ink-2">{{ t('about.limits') }}</p>
+      <section aria-labelledby="limits-title">
+        <h2 id="limits-title" class="text-2xl">{{ t('about.limitsTitle') }}</h2>
+        <p class="mt-3 max-w-prose">{{ t('about.limits') }}</p>
       </section>
 
       <section aria-labelledby="contribute-title">
@@ -121,8 +114,11 @@ const hardware = ['board', 'particles', 'climate', 'power'] as const;
             t('data.title')
           }}</RouterLink>
         </div>
-        <h3 class="mt-8 text-lg">{{ t('about.nameTitle') }}</h3>
-        <p class="mt-1.5 max-w-prose text-[0.9375rem] text-ink-2">{{ t('about.nameBody') }}</p>
+        <h3 class="mt-8 text-lg">{{ t('about.platformTitle') }}</h3>
+        <p class="mt-1.5 max-w-prose text-[0.9375rem] text-ink-2">
+          {{ t('about.platformBody') }}
+          <RouterLink :to="{ name: 'home' }" class="link">{{ t('about.platformLink') }}</RouterLink>
+        </p>
       </section>
     </div>
   </div>

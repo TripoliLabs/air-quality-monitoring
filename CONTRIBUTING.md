@@ -34,7 +34,7 @@ This project and everyone participating in it is governed by the common sense co
 
 ### Reporting Bugs
 
-Before creating bug reports, please check the [existing issues](https://github.com/TripoliLabs/air-quality-monitoring/issues) to avoid duplicates.
+Before creating bug reports, please check the [existing issues](https://github.com/TripoliLabs/atrigrid/issues) to avoid duplicates.
 
 When creating a bug report, please include:
 
@@ -110,7 +110,7 @@ This is a **pnpm + Turborepo monorepo**. See [`docs/architecture.md`](docs/archi
 apps/dashboard      @aq/dashboard   — Vue 3 + Vite SPA
 apps/api            @aq/api         — NestJS public REST + WebSocket API
 services/ingestion  @aq/ingestion   — NestJS MQTT → decode → validate → AQI → DB pipeline
-packages/*          @aq/{domain,contracts,db,telemetry-codec,observability}  — shared libraries
+packages/*          @aq/{domain,contracts,db,telemetry-codec}  — shared libraries
 firmware/           ESP32 firmware (C++ / PlatformIO + ESP-IDF)
 edge/ · infra/ · deploy/   — gateway config, OpenTofu, runtime composition
 ```
@@ -128,8 +128,8 @@ edge/ · infra/ · deploy/   — gateway config, OpenTofu, runtime composition
 ### Install (from the repo root)
 
 ```bash
-git clone https://github.com/TripoliLabs/air-quality-monitoring.git
-cd air-quality-monitoring
+git clone https://github.com/TripoliLabs/atrigrid.git
+cd atrigrid
 corepack enable
 pnpm install          # installs the entire workspace
 cp .env .env.local    # adjust local config if needed (defaults work out of the box)
@@ -140,7 +140,6 @@ cp .env .env.local    # adjust local config if needed (defaults work out of the 
 ```bash
 # Full local stack in Docker (Postgres, TimescaleDB, Redis, Mosquitto, ChirpStack, api, ingestion, dashboard):
 docker compose up -d
-docker compose --profile observability up -d   # + Grafana / Prometheus / Loki
 
 # …or run the backing services in Docker and an app on the host for the fastest loop:
 pnpm --filter @aq/api start:dev          # API        → http://localhost:3000
@@ -384,8 +383,8 @@ Help us make this project accessible to Arabic speakers!
 ### Getting Help
 
 1. Check the [documentation](docs/) and [`docs/architecture.md`](docs/architecture.md)
-2. Search [existing issues](https://github.com/TripoliLabs/air-quality-monitoring/issues)
-3. Ask in [GitHub Discussions](https://github.com/TripoliLabs/air-quality-monitoring/discussions)
+2. Search [existing issues](https://github.com/TripoliLabs/atrigrid/issues)
+3. Ask in [GitHub Discussions](https://github.com/TripoliLabs/atrigrid/discussions)
 
 ### Recognition
 
@@ -401,6 +400,6 @@ By contributing, you agree that your contributions will be licensed under the sa
 
 ## Questions?
 
-Don't hesitate to ask! Create a [GitHub Discussion](https://github.com/TripoliLabs/air-quality-monitoring/discussions) or reach out to the maintainers.
+Don't hesitate to ask! Create a [GitHub Discussion](https://github.com/TripoliLabs/atrigrid/discussions) or reach out to the maintainers.
 
 Thank you for contributing to cleaner air in Tripoli!

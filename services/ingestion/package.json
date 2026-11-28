@@ -19,7 +19,6 @@
     "@aq/contracts": "workspace:*",
     "@aq/db": "workspace:*",
     "@aq/domain": "workspace:*",
-    "@aq/observability": "workspace:*",
     "@aq/telemetry-codec": "workspace:*",
     "@nestjs/common": "^11.2.7",
     "@nestjs/config": "^12.0.1",

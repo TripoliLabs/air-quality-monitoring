@@ -9,7 +9,6 @@
 #
 # Usage:
 #   docker compose up -d                          # default: db, redis, mqtt, ChirpStack
-#   docker compose --profile observability up -d  # + Alloy/Grafana/Prometheus/Loki/Tempo
 #   docker compose down                           # stop (add -v to wipe volumes)
 #
 # Connection defaults (override via a root .env file):
@@ -17,8 +16,6 @@
 #   Redis              : localhost:6379
 #   MQTT               : localhost:1883   (ws: 9001)
 #   ChirpStack UI      : http://localhost:8080
-#   Grafana            : http://localhost:3002  (admin/admin)
-#   Prometheus         : http://localhost:9090
 # =============================================================================
 
 name: airquality
@@ -157,92 +154,6 @@ services:
         condition: service_started
 
   # ===========================================================================
-  # Observability (LGTM-lite)  (profile: observability)
-  # Full Tempo/Mimir/Alloy stack with its own configs lives in
-  # deploy/observability/ — this is a lean local subset.
-  # ===========================================================================
-  grafana:
-    image: grafana/grafana:latest
-    container_name: airquality-grafana
-    restart: unless-stopped
-    profiles: ["observability"]
-    ports:
-      - "3002:3000" # host 3001 is taken by the ingestion service
-    environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./deploy/observability/provisioning:/etc/grafana/provisioning:ro
-
-  prometheus:
-    image: prom/prometheus:latest
-    container_name: airquality-prometheus
-    restart: unless-stopped
-    profiles: ["observability"]
-    ports:
-      - "9090:9090"
-    volumes:
-      - ./deploy/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus_data:/prometheus
-    command:
-      - "--config.file=/etc/prometheus/prometheus.yml"
-      - "--storage.tsdb.path=/prometheus"
-      - "--web.enable-remote-write-receiver" # Alloy pushes scraped metrics here
-
-  # Loki runs with its built-in default config (no mount required for local dev).
-  loki:
-    image: grafana/loki:latest
-    container_name: airquality-loki
-    restart: unless-stopped
-    profiles: ["observability"]
-    ports:
-      - "3100:3100"
-    volumes:
-      - loki_data:/loki
-
-  # Tempo — traces backend; receives OTLP from Alloy.
-  tempo:
-    image: grafana/tempo:3.1.0
-    container_name: airquality-tempo
-    restart: unless-stopped
-    profiles: ["observability"]
-    command: ["-config.file=/etc/tempo/tempo.yml"]
-    ports:
-      - "3200:3200" # Tempo query API (Grafana datasource)
-    volumes:
-      - ./deploy/observability/tempo.yml:/etc/tempo/tempo.yml:ro
-      - tempo_data:/var/tempo
-
-  # Alloy — the telemetry collector. Services push OTLP traces here (set
-  # OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318); Alloy scrapes their Prometheus
-  # metrics (:9464) and tails container logs, forwarding all three to the local
-  # LGTM backends. For Grafana Cloud, mount config.cloud.alloy + set GRAFANA_CLOUD_*
-  # (see deploy/observability/README.md).
-  alloy:
-    image: grafana/alloy:latest
-    container_name: airquality-alloy
-    restart: unless-stopped
-    profiles: ["observability"]
-    user: root # needs the Docker socket to tail container logs
-    command:
-      - "run"
-      - "/etc/alloy/config.alloy"
-      - "--server.http.listen-addr=0.0.0.0:12345"
-      - "--storage.path=/var/lib/alloy/data"
-    ports:
-      - "4318:4318" # OTLP/HTTP in (from services)
-      - "12345:12345" # Alloy UI
-    volumes:
-      - ./deploy/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-    depends_on:
-      - prometheus
-      - loki
-      - tempo
-
-  # ===========================================================================
   # Migrations — one-shot, runs to completion before the apps start.
   # Discrete step (not app-on-startup): runs once, in one place across both DBs,
   # and can hold DDL privileges the runtime apps don't. Idempotent.
@@ -302,9 +213,6 @@ services:
       CONFIG_COMMAND_TIMEOUT_MS: ${CONFIG_COMMAND_TIMEOUT_MS:-86400000}
       CONFIG_RESULT_RETENTION_SECONDS: ${CONFIG_RESULT_RETENTION_SECONDS:-604800}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
-      # OpenTelemetry: metrics are always exposed on :9464; set the OTLP endpoint
-      # (e.g. http://tempo:4318) to also export traces — see the observability profile.
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       CHOKIDAR_USEPOLLING: "true" # reliable file-watching across the bind mount
     volumes:
       - ./apps/api:/repo/apps/api
@@ -338,12 +246,6 @@ services:
       TSDB_NAME: ${TSDB_NAME:-telemetry}
       MQTT_URL: mqtt://mqtt:1883
       REDIS_URL: redis://redis:6379
-      CHIRPSTACK_APPLICATION_ID: ${CHIRPSTACK_APPLICATION_ID:-}
-      CONFIG_COMMAND_TIMEOUT_MS: ${CONFIG_COMMAND_TIMEOUT_MS:-86400000}
-      CONFIG_RESULT_RETENTION_SECONDS: ${CONFIG_RESULT_RETENTION_SECONDS:-604800}
-      CONFIG_DISPATCH_MAX_ATTEMPTS: ${CONFIG_DISPATCH_MAX_ATTEMPTS:-5}
-      CONFIG_DISPATCH_RETRY_MS: ${CONFIG_DISPATCH_RETRY_MS:-60000}
-      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       CHOKIDAR_USEPOLLING: "true"
     volumes:
       - ./services/ingestion:/repo/services/ingestion
@@ -434,10 +336,6 @@ volumes:
   timescaledb_data:
   redis_data:
   lorawan_keys:
-  grafana_data:
-  prometheus_data:
-  loki_data:
-  tempo_data:
 
 networks:
   default:

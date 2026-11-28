@@ -54,6 +54,9 @@ jobs:
       - name: Firmware host tests
         run: make -C firmware test
 
+      - name: Deployment failure-path tests
+        run: bash scripts/test-deployment.sh
+
       - name: Upload failed unit test reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -96,7 +99,7 @@ jobs:
 
       - name: Wait for API and ingestion readiness
         run: |
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             if curl -fsS --max-time 3 http://localhost:3000/health >/dev/null &&
                curl -fsS --max-time 3 http://localhost:3001/health >/dev/null; then exit 0; fi
             sleep 2

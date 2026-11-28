@@ -1,0 +1,71 @@
+# The website is plain files that Caddy serves itself, so it stays up even when the
+# API is down or being replaced. Only /api and /socket.io reach the API.
+{
+	email {$ACME_EMAIL}
+}
+
+# The API runs in two slots, blue and green; usually only one exists. Caddy asks each
+# slot's /health/ready every second and only sends requests to a slot that answered 200
+# last time. A new version gets nothing until it is ready; an old one stops getting
+# requests as soon as it drains (/health/ready turns 503), and is stopped only after that.
+(api) {
+	reverse_proxy api-blue:3000 api-green:3000 {
+		health_uri /health/ready
+		health_interval 1s
+		health_timeout 2s
+		health_passes 1
+		health_fails 1
+		lb_policy first
+		lb_try_duration 5s
+		lb_try_interval 250ms
+		# Live updates are one long response: never buffer them.
+		flush_interval -1
+	}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	# The dashboard calls /api/sensors; the API serves /sensors.
+	handle_path /api/* {
+		# The API's docs are for developers, not the public internet.
+		@docs path /docs /docs/* /docs-json
+		respond @docs 404
+		import api
+	}
+	handle /socket.io/* {
+		import api
+	}
+
+	root * /srv/site
+
+	# Build files carry a hash in their name, so they never change. A missing one is a
+	# 404, never index.html: an HTML page cached for a year as a script would break the site.
+	handle /assets/* {
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# The page itself is always checked again, so a new version is picked up.
+	@page path / /index.html
+	header @page Cache-Control "no-cache"
+
+	handle {
+		# A single-page app: unknown paths get index.html and the app routes them.
+		try_files {path} /index.html
+		file_server
+	}
+}

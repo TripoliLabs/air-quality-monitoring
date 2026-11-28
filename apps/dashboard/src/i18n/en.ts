@@ -1,12 +1,17 @@
 /** English. Keys and structure are mirrored exactly in ar.ts. */
 export default {
   app: {
-    name: 'Qalawun',
-    fullName: 'Qalawun — Tripoli air quality',
+    name: 'Atrigrid',
+    fullName: 'Atrigrid — a sensing grid for Tripoli',
     skipToContent: 'Skip to content',
   },
   nav: {
     home: 'Home',
+    mission: 'Mission',
+    air: 'Air',
+    airFull: 'Atri Air',
+    how: 'How it works',
+    roadmap: 'Roadmap',
     live: 'Live',
     trends: 'Trends',
     network: 'Network',
@@ -183,20 +188,55 @@ export default {
     notReporting: 'Not reporting',
     outOfService: 'Out of service',
     attentionTitle: 'Needs attention',
-    attentionNone: 'Every active sensor is reporting with a healthy battery and signal.',
+    attentionNone:
+      'Every active sensor is reporting with a healthy battery and signal, and none is losing messages or restarting.',
     issueOffline: 'Last reported {ago}',
     issueNever: 'No recent reading',
     issueBattery: 'Battery at {percent}%',
     issueSignal: 'Weak signal ({dbm} dBm)',
+    issueSnr: 'Weak signal (SNR {snr} dB)',
+    issueLoss: 'Losing messages ({percent}% lately)',
+    issueRestarts: 'Restarting often ({count} restarts lately)',
+    issueCrash: 'Restarted after {cause} {ago}',
+    cause: {
+      panic: 'a crash',
+      watchdog: 'a hang',
+      brownout: 'a power dip',
+    },
+    healthTitle: 'Node health',
+    healthIntro:
+      'What each node says about its radio link and itself. Signal is from the gateway that heard it best; restarts come from the report every node sends after it boots and once a day.',
+    healthNone: 'No node has reported its health yet.',
+    column: {
+      device: 'Device',
+      signal: 'Signal',
+      gateway: 'Gateway',
+      firmware: 'Firmware',
+      restart: 'Last restart',
+      loss: 'Messages lost',
+    },
+    snr: 'SNR {snr} dB',
+    restartAgo: '{reason}, {ago}',
+    reset: {
+      unknown: 'Unknown',
+      power_on: 'Power on',
+      external: 'Reset button',
+      software: 'Software restart',
+      panic: 'Crash',
+      watchdog: 'Hang',
+      brownout: 'Power dip',
+      deep_sleep: 'Lost sleep state',
+      other: 'Other',
+    },
     fleetTitle: 'All devices',
     coverage: '{count} neighborhood covered | {count} neighborhoods covered',
   },
   about: {
-    title: 'About Qalawun',
+    title: 'About Atri Air',
     lede: 'An open network of solar-powered sensors that measures the air in Tripoli, Lebanon, and publishes every reading as it arrives.',
-    whyTitle: 'Why it exists',
+    whyTitle: 'How we build it',
     why1: 'Tripoli has almost no public air monitoring. Diesel generators run for most of the day, traffic is dense, and nobody can say how bad the air is on a given street at a given hour.',
-    why2: 'Qalawun fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
+    why2: 'Atri Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
     scaleTitle: 'Reading the scale',
     scaleIntro:
       'The air quality index (AQI) turns particle measurements into one number from 0 to 500, using the US EPA scale. Lower is cleaner.',
@@ -243,12 +283,77 @@ export default {
       },
     },
     hardwareTitle: 'Inside a sensor node',
+    hardwareIntro:
+      'Each node is one 3D-printed box on a pole. The electronics sit in a sealed room on top; the sensors breathe in a shaded, louvred room below.',
     hardware: {
-      board: 'LILYGO T-Beam (ESP32 with LoRa radio)',
+      board: 'LILYGO T-Beam: ESP32 with LoRa radio, battery charger and one 18650 lithium cell',
       particles: 'Plantower PMS7003 laser particle counter',
       climate: 'Bosch BME280 temperature, humidity and pressure sensor',
-      power: 'Solar panel with an 18650 lithium cell',
+      power:
+        'A 5 V, 2 W solar panel; a small booster, from the T-Beam’s 3.3 V pin, gives the particle counter its 5 V',
+      carrier:
+        'No extra board: every sensor wire goes straight to its own pin on the T-Beam, through locking JST plugs',
     },
+    node: {
+      label: 'The sensor box opening into its parts as you scroll',
+      hint: 'Scroll to open the box.',
+      steps: {
+        whole: {
+          title: 'One box on a pole',
+          body: 'A 3D-printed box with the solar panel on top: a sealed room for the electronics, and a shaded room below for the sensors.',
+        },
+        top: {
+          title: 'The top room',
+          body: 'Only the T-Beam: ESP32 and LoRa radio, with its cell and charger. Its antenna screws on through the wall, and eight wires run from its pins down to the sensors.',
+        },
+        bottom: {
+          title: 'The sensor room',
+          body: 'The particle counter and the climate sensor breathe through angled louvres, out of the sun and rain. A small booster in heat-shrink gives the counter its 5 V.',
+        },
+      },
+      parts: {
+        panel: 'Solar panel',
+        antenna: 'LoRa antenna',
+        tbeam: 'T-Beam',
+        boost: '5 V booster',
+        pms: 'Particle counter',
+        bme: 'Climate sensor',
+      },
+    },
+    gateway: {
+      title: 'The gateway',
+      label: 'The Dragino DLOS8N gateway opening into its parts as you scroll',
+      hint: 'Scroll to open the gateway.',
+      intro:
+        'One gateway on a high roof hears every sensor within a few kilometres and passes their readings on. Drawn from Dragino’s enclosure drawings; the inside is not published, so it is not shown.',
+      steps: {
+        roof: {
+          title: 'On a high roof',
+          body: 'A Dragino DLOS8N on a pole, with its fibreglass antenna clamped above it on a short cable. It listens on eight channels at once.',
+        },
+        inside: {
+          title: 'Inside the shell',
+          body: 'A Semtech SX1302 radio concentrator, Wi-Fi, GPS for timing, and a 4G modem, so it needs no landline.',
+        },
+        power: {
+          title: 'Power and cables',
+          body: 'One Ethernet cable with power over it (PoE), or 12 to 24 V DC. Sealed to IP65, rated from −40 to 85 °C.',
+        },
+      },
+      parts: {
+        antenna: 'Fibreglass antenna',
+        leds: 'Status lights',
+        body: 'Radio, 4G, Wi-Fi',
+        cables: 'PoE Ethernet',
+        mount: 'Pole mount',
+      },
+      specs: {
+        size: 'About 260 × 91 × 82 mm, IP65',
+        radio: 'SX1302, 8 channels, EU868',
+        backhaul: '4G, Ethernet or Wi-Fi to our server',
+      },
+    },
+    whitepaper: 'Download the white paper (PDF)',
     limitsTitle: 'What to keep in mind',
     limits:
       'These are low-cost sensors, not regulatory monitors. They are good at showing differences between places and times; a single reading can be off, especially in fog or very humid air.',
@@ -256,9 +361,10 @@ export default {
     contributeBody:
       'The project is run by TripoliLabs volunteers. Host a sensor, improve the code, or use the data.',
     github: 'Source code on GitHub',
-    nameTitle: 'The name',
-    nameBody:
-      'Qalawun was the Mamluk sultan who took Tripoli in 1289 and under whom the city was rebuilt where it stands today.',
+    platformTitle: 'Part of Atrigrid',
+    platformBody:
+      'Air is the first network on Atrigrid, a sensing grid for Tripoli that will carry water and power data next.',
+    platformLink: 'Read the mission',
   },
   data: {
     title: 'Data and API',
@@ -292,11 +398,168 @@ export default {
       'Connect with Socket.IO and listen for the {event} event. Each message is one reading, sent as soon as it is stored.',
     licenseTitle: 'Using the data',
     licenseBody:
-      'The data is free to use. Please credit “Qalawun, TripoliLabs” and remember these are low-cost sensors.',
+      'The data is free to use. Please credit “Atrigrid, TripoliLabs” and remember these are low-cost sensors.',
+  },
+  mission: {
+    kicker: 'Atrigrid · Tripoli, Lebanon',
+    heroTitle: 'A sensing grid for Tripoli.',
+    heroLede:
+      'Small solar-powered sensors across the city send what they measure by long-range radio to one open platform. We start with the air. Water, power and more will follow on the same grid.',
+    ctaAir: 'See the air now',
+    ctaHow: 'How the grid works',
+    mapLabel:
+      'Tripoli drawn as a grid of points. Three rooftop gateways in a triangle each cover about 2.5 km, together the whole city, and sensors across it link to the nearest one.',
+    mapSensor: 'Sensor',
+    mapGateway: 'Gateway',
+    mapNote: 'Illustrative layout, to scale',
+    mapCoverage: 'Gateway range, about 2.5 km',
+    mapPlaces: {
+      sea: 'Mediterranean Sea',
+      mina: 'El Mina',
+      tabbaneh: 'Bab al-Tabbaneh',
+      qobbeh: 'Qobbeh',
+      tripoli: 'Tripoli',
+      abouSamra: 'Abou Samra',
+    },
+    mapStages: {
+      s1: 'A gateway on a rooftop hears every sensor within about 2.5 km.',
+      s2: 'Three gateways in a triangle overlap, so the whole city is covered.',
+      s3: 'Readings go by radio to the gateways, then over 4G to the open platform.',
+    },
+    nameTitle: 'Atri + grid',
+    nameLede: 'The name joins the oldest name of the city to what we are building in it.',
+    atriLetters: 'aleph · taw · resh, read right to left',
+    atriTitle: 'Atri',
+    atriBody:
+      'Before the Greeks called the city Tripolis, “three cities”, the Phoenicians wrote its name with three letters. Many sources read it Athar; recent scholarship reads it Atri.',
+    gridSub: 'points across the city, connected',
+    gridTitle: 'Grid',
+    gridBody:
+      'A grid of points across Tripoli, each one sensing, all of them connected. Like the power grid, it is infrastructure: built once, and used for many things.',
+    whyTitle: 'Why we are building it',
+    statement: {
+      title: 'Tripoli decides without data.',
+      air: 'Almost no public station measures the air its people breathe.',
+      power: 'No one keeps a public record of when the power cuts or the water comes.',
+      blind: 'So choices about generators, traffic and health are made in the dark.',
+      turn: 'Atrigrid measures the city street by street and publishes every number, so residents, doctors, journalists and the municipality all start from the same facts.',
+      next: 'Air first. Then water and power.',
+    },
+    principles: {
+      open: {
+        title: 'Open from end to end',
+        body: 'Hardware designs, firmware, server and data are public under AGPL-3.0. Anyone can check the numbers or build a sensor.',
+      },
+      outages: {
+        title: 'Built for power cuts',
+        body: 'Every sensor runs on its own panel and battery. Only the gateways need a connection, and they fall back to 4G.',
+      },
+      city: {
+        title: 'The city’s own',
+        body: 'Run by TripoliLabs volunteers, on our own servers, in Arabic and English.',
+      },
+    },
+    howTitle: 'How the grid is built',
+    howLede: 'Three layers, the same for every kind of sensor that joins.',
+    layers: {
+      sensors: {
+        title: 'Sensors',
+        body: 'Small boxes on poles and rooftops: an ESP32 board and its sensors, on a solar panel and one battery cell.',
+      },
+      gateways: {
+        title: 'Gateways',
+        body: 'Rooftop gateways hear every sensor within a few kilometres over LoRaWAN radio, and pass the readings on over 4G or Ethernet.',
+      },
+      platform: {
+        title: 'Platform',
+        body: 'Our server checks, stores and publishes every reading: live maps, history, and an open API.',
+      },
+    },
+    placesTitle: 'Where the sensors go',
+    placesLede:
+      'A sensor needs sun, open air and something to clamp to, about three metres up. Tripoli has plenty of all three.',
+    places: {
+      street: {
+        title: 'On a street lamp post',
+        body: 'Three metres above the pavement, in the air the street breathes: traffic, shop generators, dust.',
+        alt: 'A white Atrigrid sensor box with a small solar panel, clamped to a lamp post on a Tripoli street lined with shops and balconies',
+      },
+      roof: {
+        title: 'Gateways on rooftops',
+        body: 'Clamped to the edge of a roof, above the traffic. One gateway hears every sensor within a few kilometres.',
+        alt: 'The Atrigrid gateway on a pole clamped to a rooftop parapet, above a Tripoli street with cars, trees and generator cables',
+      },
+      balcony: {
+        title: 'On a shop or a balcony',
+        body: 'Clamped to a post by a shop front or a balcony railing. It needs no socket and no Wi-Fi from its host.',
+        alt: 'An Atrigrid sensor box on a post beside a balcony railing',
+      },
+    },
+    placeOf: '{n} of {total}',
+    roadmapTitle: 'One grid, many networks',
+    roadmapLede:
+      'Every network shares the same radio, gateways and open platform. Air is first and already live.',
+    roadmapRoot: 'Atrigrid',
+    roadmapRootBody: 'Shared radio, gateways and platform',
+    roadmap: {
+      air: {
+        tag: 'Live',
+        title: 'Atri Air',
+        body: 'Fine dust, temperature and humidity, street by street.',
+      },
+      water: {
+        tag: 'Next',
+        title: 'Atri Water',
+        body: 'Tank levels and supply hours, so neighbourhoods know when water comes and where it is lost.',
+      },
+      power: {
+        tag: 'Planned',
+        title: 'Atri Power',
+        body: 'Outage hours and generator use, measured instead of guessed.',
+      },
+      more: {
+        tag: 'Exploring',
+        title: 'And more',
+        body: 'Noise, heat, flooding: anything a small sensor can measure.',
+      },
+    },
+    openAir: 'Open Atri Air',
+    lawTitle: 'Within Lebanon’s radio rules',
+    lawLede:
+      'Atrigrid uses the 863–870 MHz band, which Lebanon sets aside for short-range radio devices.',
+    bandLabel: 'The 863–870 MHz band and the channels Atrigrid uses',
+    band: {
+      sensors: 'Sensor channels',
+      reply: 'Gateway reply (500 mW allowed)',
+      general: 'Short-range devices, 25 mW',
+      unit: 'Frequency, MHz',
+    },
+    law: {
+      band: {
+        title: 'A band for short-range devices',
+        body: 'Lebanon’s national frequency table, published by the TRA, assigns 862–870 MHz to short-range devices, following the European recommendation ERC 70‑03. LoRaWAN’s EU868 plan uses this same band.',
+      },
+      power: {
+        title: 'Inside the power limit',
+        body: 'The TRA’s short-range device specification (TRATS013) allows 25 mW e.i.r.p. on the sensor channels. Our sensors transmit at about that, set in the firmware.',
+      },
+      airtime: {
+        title: 'Little time on air',
+        body: 'Each sensor sends one short message every five minutes: well under 1% of the time, the limit used in Europe.',
+      },
+      approval: {
+        title: 'Approved gateway',
+        body: 'Our gateway, the Dragino DLOS8N, has TRA type approval.',
+      },
+    },
+    lawSources:
+      'Sources: TRA National Frequency Allocation Table (2008), TRA specification TRATS013, LoRa Alliance RP002-1.0.3.',
+    joinTitle: 'Build the grid with us',
+    joinBody: 'Host a sensor on your building, help with the code, or use the data.',
   },
   home: {
     title: 'They call Tripoli al‑Fayhaa, after the scent of its air.',
-    lede: 'Qalawun is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
+    lede: 'Atri Air is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
     openLive: 'Open the live map',
     learn: 'How it works',
     nowLabel: 'Right now in Tripoli',
@@ -309,7 +572,7 @@ export default {
       'Fine and coarse particles, temperature and humidity, from every sensor, with the history behind each one.',
   },
   footer: {
-    tagline: 'Open air-quality monitoring for Tripoli, Lebanon.',
+    tagline: 'A sensing grid for Tripoli, Lebanon. Air first; water and power next.',
     license: 'Open source under AGPL-3.0',
     by: 'A TripoliLabs project',
     source: 'Source code',

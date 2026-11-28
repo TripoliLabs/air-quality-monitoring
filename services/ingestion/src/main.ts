@@ -1,16 +1,13 @@
-import './tracing';
 import 'reflect-metadata';
-import { shutdownTelemetry } from '@aq/observability';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 
-/** Close Nest (runs onModuleDestroy → MQTT/Redis) then OTel, so we exit cleanly. */
+/** Close Nest (runs onModuleDestroy → MQTT/Redis) so we exit cleanly. */
 function installGracefulShutdown(app: INestApplication): void {
   const shutdown = async (signal: string): Promise<void> => {
     Logger.log(`received ${signal}, shutting down`, 'Bootstrap');
     await app.close();
-    await shutdownTelemetry();
     process.exit(0);
   };
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {

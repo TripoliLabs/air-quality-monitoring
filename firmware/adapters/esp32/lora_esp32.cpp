@@ -101,6 +101,10 @@ static EspHal s_hal(AQ_LORA_PIN_SCK, AQ_LORA_PIN_MISO, AQ_LORA_PIN_MOSI, AQ_LORA
                     AQ_LORA_SPI_HZ);
 static SX1276 s_radio =
     new Module(&s_hal, AQ_LORA_PIN_CS, AQ_LORA_PIN_DIO0, AQ_LORA_PIN_RST, AQ_LORA_PIN_DIO1);
+#ifndef AQ_LORA_TX_POWER_DBM
+#define AQ_LORA_TX_POWER_DBM 12 /* conducted; ~14 dBm e.i.r.p. with the stock antenna */
+#endif
+
 static LoRaWANNode s_node(&s_radio, &EU868);
 
 /* LoRaWAN state persisted across deep sleep in RTC RAM, so we do NOT re-join on
@@ -121,6 +125,8 @@ RTC_DATA_ATTR static bool s_have_nonces = false;
 RTC_DATA_ATTR static bool s_have_session = false;
 
 static bool s_joined = false;
+/* OTAA joins tried on this wake (a restored session is not a join). */
+static unsigned s_join_attempts = 0;
 
 /* Snapshot the current nonces + session into RTC RAM. */
 static void lorawan_save_state(void) {
@@ -155,9 +161,18 @@ static int lorawan_join(void) {
     }
 
     state = s_node.activateOTAA();
+    if (state != RADIOLIB_LORAWAN_SESSION_RESTORED) s_join_attempts++;
     if (state != RADIOLIB_LORAWAN_NEW_SESSION && state != RADIOLIB_LORAWAN_SESSION_RESTORED) {
         ESP_LOGE(TAG, "OTAA join failed: %d", state);
         return -1;
+    }
+
+    /* Lebanon's TRA allows 25 mW e.i.r.p. (14 dBm) in 863-870 MHz (TRATS013), below
+     * the EU868 plan's 16 dBm default. 12 dBm at the radio plus the stock antenna's
+     * ~2 dBi stays within it. Re-applied every wake, since ADR can raise it. */
+    const int16_t power = s_node.setTxPower(AQ_LORA_TX_POWER_DBM);
+    if (power != RADIOLIB_ERR_NONE) {
+        ESP_LOGW(TAG, "setTxPower(%d) failed: %d", AQ_LORA_TX_POWER_DBM, power);
     }
     if (state == RADIOLIB_LORAWAN_NEW_SESSION) {
         ESP_LOGI(TAG, "new OTAA join");
@@ -207,6 +222,10 @@ extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
     return 0;
 }
 
+extern "C" unsigned lorawan_join_attempts(void) {
+    return s_join_attempts;
+}
+
 #else /* !AQ_HAVE_RADIOLIB */
 /* =============================  FALLBACK STUB  ============================= */
 /* RadioLib is not on the include path (lean CMake build). Keep the symbol so the
@@ -223,5 +242,9 @@ extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
              "Add the RadioLib managed component (main/idf_component.yml) for real transmission.",
              len, fport);
     return -1;
+}
+
+extern "C" unsigned lorawan_join_attempts(void) {
+    return 0;
 }
 #endif /* AQ_HAVE_RADIOLIB */

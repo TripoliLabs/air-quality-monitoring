@@ -1,4 +1,4 @@
-# Air Quality Monitoring Network - Tripoli, Lebanon
+# Atrigrid — a sensing grid for Tripoli, Lebanon
 
 <div align="center">
 
@@ -6,7 +6,7 @@
 [![Status](https://img.shields.io/badge/Status-Under%20Development-yellow)]()
 [![TripoliLabs](https://img.shields.io/badge/TripoliLabs-Civic%20Tech-green)](https://github.com/TripoliLabs)
 
-Open-source distributed air quality monitoring system using solar-powered LoRaWAN sensors to measure PM2.5, PM10, temperature, and humidity across Tripoli, Lebanon.
+An open grid of solar-powered LoRaWAN sensors across Tripoli, Lebanon, and the open platform behind it. The first network, **Atri Air**, measures PM2.5, PM10, temperature and humidity; water and power come next on the same grid. Today the nodes carry air quality sensors only.
 
 [Features](#-features) • [Architecture](#-architecture) • [Getting Started](#-getting-started) • [Documentation](#-documentation) • [Contributing](#-contributing)
 
@@ -127,10 +127,10 @@ Lebanon faces severe air quality challenges from:
 │  │  NestJS (REST API)             │            │
 │  └────┬───────────────────────────┘            │
 │       │                                          │
-│  ┌────▼──────────┐  ┌────────────────┐        │
-│  │ Vue.js        │  │ Alloy →        │        │
-│  │ Dashboard     │  │ Grafana Cloud  │        │
-│  └───────────────┘  └────────────────┘        │
+│  ┌────▼──────────┐                             │
+│  │ Vue.js        │                             │
+│  │ Dashboard     │                             │
+│  └───────────────┘                             │
 └─────────────────────────────────────────────────┘
 ```
 
@@ -154,7 +154,7 @@ Lebanon faces severe air quality challenges from:
 | **Frontend** | Vue.js | 3.5+ | Lightweight, reactive, intuitive API |
 | **Build Tool** | Vite | 8+ | Fast HMR, optimized builds |
 | **Maps** | MapLibre GL JS | 6+ | Open source, no API keys, WebGL-accelerated |
-| **Observability** | OpenTelemetry + Grafana Alloy → Grafana Cloud | - | Off-box telemetry survives incidents; LGTM stack is local-only |
+| **Logs** | Structured JSON to stdout | - | Read with `docker compose logs`; no monitoring stack to run |
 | **Hosting** | Hetzner Cloud (self-hosted VMs) | - | ~$15–25/mo per box; staging (simulator) + prod (real hardware) |
 
 ---
@@ -164,7 +164,7 @@ Lebanon faces severe air quality challenges from:
 pnpm + Turborepo monorepo (see [`docs/architecture.md`](docs/architecture.md) for the full rationale):
 
 ```
-air-quality-monitoring/
+atrigrid/
 ├── apps/
 │   ├── dashboard/        # Vue 3 + Vite SPA            (@aq/dashboard)
 │   └── api/              # NestJS public REST + WS      (@aq/api)
@@ -174,12 +174,11 @@ air-quality-monitoring/
 │   ├── domain/           # @aq/domain — AQI calc, types
 │   ├── contracts/        # @aq/contracts — Zod schemas
 │   ├── db/               # @aq/db — Drizzle (relational + telemetry)
-│   ├── telemetry-codec/  # @aq/telemetry-codec — LoRa payload codec
-│   └── observability/    # @aq/observability — logger / OTel
+│   └── telemetry-codec/  # @aq/telemetry-codec — LoRa payload codec
 ├── firmware/             # ESP32 sensor firmware (C++, PlatformIO)
 ├── edge/chirpstack/      # ChirpStack (LoRaWAN) configuration
 ├── infra/                # OpenTofu (Hetzner)
-├── deploy/               # observability stack + on-prem provisioning
+├── deploy/               # on-prem provisioning
 ├── database/ · mqtt/     # local Postgres init · Mosquitto config
 ├── hardware/ · docs/     # BOMs / documentation
 ├── turbo.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json
@@ -208,8 +207,8 @@ air-quality-monitoring/
 
 **1. Clone the repository:**
 ```bash
-git clone https://github.com/TripoliLabs/air-quality-monitoring.git
-cd air-quality-monitoring
+git clone https://github.com/TripoliLabs/atrigrid.git
+cd atrigrid
 ```
 
 **2. Set up environment variables:**
@@ -228,7 +227,6 @@ pnpm install        # installs all workspaces (backend, frontend)
 **4. Start the backing services:**
 ```bash
 docker compose up -d                          # default stack
-docker compose --profile observability up -d  # + Alloy/Grafana/Prometheus/Loki/Tempo
 ```
 
 This starts:
@@ -506,6 +504,7 @@ We chose AGPL to ensure this project **remains open source forever**. We built t
 - [ChirpStack / Gateway setup](edge/chirpstack/README.md) — LoRaWAN network server
 - [Remote node configuration](docs/remote-node-configuration.md) — API, dispatch recovery, and delivery limitations
 - [Infrastructure](infra/README.md) · [Deployment](deploy/README.md) — provisioning + runtime composition
+- [Production Deployment & Runbooks](docs/production-deployment.md) — netcup, no-downtime deploys, secrets, backups
 - [Hardware BOM](hardware/bom/) — bill of materials
 
 > User guides (getting started, hardware assembly, calibration, operations) will be
@@ -546,8 +545,8 @@ Special thanks to:
 
 ### Get Involved
 
-- **GitHub Discussions:** [Ask questions, share ideas](https://github.com/TripoliLabs/air-quality-monitoring/discussions)
-- **Issues:** [Report bugs, request features](https://github.com/TripoliLabs/air-quality-monitoring/issues)
+- **GitHub Discussions:** [Ask questions, share ideas](https://github.com/TripoliLabs/atrigrid/discussions)
+- **Issues:** [Report bugs, request features](https://github.com/TripoliLabs/atrigrid/issues)
 - **Email:** [Coming soon]
 - **Website:** [Coming soon]
 
@@ -642,7 +641,7 @@ This project is part of [TripoliLabs](https://github.com/TripoliLabs), an open s
 
 <div align="center">
 
-**[⬆ Back to Top](#air-quality-monitoring-network---tripoli-lebanon)**
+**[⬆ Back to Top](#atrigrid--a-sensing-grid-for-tripoli-lebanon)**
 
 Made with care by the Tripoli tech community for a cleaner, healthier Tripoli
 

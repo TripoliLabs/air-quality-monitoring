@@ -6,7 +6,7 @@
  */
 
 import { particlesToAqi } from '../lib/aqi';
-import type { HourlyPoint, Reading } from '../types';
+import type { HourlyPoint, NodeHealth, Reading } from '../types';
 import { type MockSensor, seeded } from './sensors';
 
 const MINUTE = 60_000;
@@ -58,6 +58,39 @@ export function readingAt(sensor: MockSensor, time: number): Reading {
     aqi: particlesToAqi(pm25, pm10),
     batteryMv: Math.round(3550 + sensor.seed * 450 + Math.max(0, dayCurve) * 180),
     signalStrength: Math.round(-62 - sensor.seed * 45 - noise(time, HOUR, salt + 11) * 8),
+  };
+}
+
+/**
+ * A node's health, stable for each sensor: most are fine, a few lose messages,
+ * restart often or recently crashed, so the network page has something to show.
+ */
+export function healthOf(sensor: MockSensor, now: number): NodeHealth {
+  const last = lastReportTime(sensor, now);
+  const reading = readingAt(sensor, last);
+  const roll = seeded(sensor.seed * 1000 + 17);
+  const rssi = reading.signalStrength ?? -90;
+  const crashed = roll < 0.05;
+  const restarting = roll >= 0.05 && roll < 0.09;
+  const lossy = roll >= 0.09 && roll < 0.14;
+  const bootedAt = crashed
+    ? last - (3 + roll * 100) * HOUR
+    : restarting
+      ? last - (1 + roll * 10) * HOUR
+      : last - (4 + seeded(sensor.seed * 1000 + 3) * 40) * DAY;
+  return {
+    sensorId: sensor.id,
+    rssi,
+    // SNR falls with signal strength; weak links sit below zero.
+    snr: Math.round(((rssi + 112) / 3 + seeded(sensor.seed * 1000 + 5) * 2) * 10) / 10,
+    gatewayId: seeded(sensor.seed * 1000 + 9) < 0.5 ? 'ac1f09fffe000101' : 'ac1f09fffe000102',
+    lossPercent: lossy
+      ? Math.round((12 + roll * 100) * 10) / 10
+      : Math.round(seeded(sensor.seed * 1000 + 11) * 30) / 10,
+    boots: restarting ? 4 : crashed ? 2 : 0,
+    firmware: seeded(sensor.seed * 1000 + 13) < 0.8 ? '0.2.0' : '0.1.0',
+    resetReason: crashed ? 'watchdog' : restarting ? 'brownout' : 'power_on',
+    bootedAt,
   };
 }
 

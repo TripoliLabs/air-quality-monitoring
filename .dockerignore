@@ -30,7 +30,11 @@ docker-compose*.yml
 
 # Not needed in any image (firmware source IS needed — the simulator builds it)
 hardware/
-docs/
+docs/*
+# …except the white paper, which the website offers as a download.
+!docs/whitepaper/
+docs/whitepaper/*
+!docs/whitepaper/atrigrid-white-paper.pdf
 
 # firmware host build artifacts (rebuilt inside the image)
 firmware/build/

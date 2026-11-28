@@ -2,19 +2,20 @@
 import { storeToRefs } from 'pinia';
 import { computed } from 'vue';
 import AppIcon, { type IconName } from '../components/AppIcon.vue';
+import NodeHealthTable from '../components/NodeHealthTable.vue';
 import PageHeader from '../components/PageHeader.vue';
 import SensorTable from '../components/SensorTable.vue';
 import { useLocale } from '../composables/useLocale';
 import { batteryPercent } from '../lib/format';
+import { type NodeIssue, nodeIssues, WEAK_SNR_DB } from '../lib/node-health';
 import { useAirStore } from '../stores/air';
 
-/** Below these a node is likely to drop out soon. */
+/** Below this a node is likely to drop out soon. */
 const LOW_BATTERY_PERCENT = 25;
-const WEAK_SIGNAL_DBM = -112;
 
 const { t, n, ago, sensorName, sensorPlace } = useLocale();
 const store = useAirStore();
-const { rows, neighborhoods, ready, now } = storeToRefs(store);
+const { rows, neighborhoods, ready, now, health } = storeToRefs(store);
 
 const counts = computed(() => ({
   online: rows.value.filter((row) => row.status === 'online').length,
@@ -30,6 +31,42 @@ interface Issue {
   text: string;
   /** Sorts the most urgent first. */
   weight: number;
+}
+
+/** Restarts first: a node that keeps crashing will soon stop reporting at all. */
+function describe(issue: NodeIssue): Pick<Issue, 'icon' | 'text' | 'weight'> {
+  switch (issue.kind) {
+    case 'restarts':
+      return {
+        icon: 'alert',
+        text: t('network.issueRestarts', { count: n(issue.boots) }),
+        weight: 1,
+      };
+    case 'crash':
+      return {
+        icon: 'alert',
+        text: t('network.issueCrash', {
+          cause: t(`network.cause.${issue.reason}`),
+          ago: ago(issue.at, now.value),
+        }),
+        weight: 1,
+      };
+    case 'loss':
+      return {
+        icon: 'signal',
+        text: t('network.issueLoss', { percent: n(issue.percent) }),
+        weight: 2,
+      };
+    case 'signal':
+      return {
+        icon: 'signal',
+        text:
+          issue.snr !== undefined && issue.snr < WEAK_SNR_DB
+            ? t('network.issueSnr', { snr: n(issue.snr, 1) })
+            : t('network.issueSignal', { dbm: n(issue.rssi) }),
+        weight: 3,
+      };
+  }
 }
 
 const issues = computed((): Issue[] => {
@@ -61,14 +98,12 @@ const issues = computed((): Issue[] => {
         weight: 1,
       });
     }
-    const dbm = row.reading?.signalStrength;
-    if (dbm !== undefined && dbm < WEAK_SIGNAL_DBM) {
-      list.push({
-        ...base,
-        icon: 'signal',
-        text: t('network.issueSignal', { dbm: n(dbm) }),
-        weight: 2,
-      });
+    for (const issue of nodeIssues(
+      health.value[row.sensor.id],
+      row.reading?.signalStrength,
+      now.value,
+    )) {
+      list.push({ ...base, ...describe(issue) });
     }
   }
   return list.sort((a, b) => a.weight - b.weight);
@@ -147,6 +182,15 @@ const issues = computed((): Issue[] => {
           </RouterLink>
         </li>
       </ul>
+    </section>
+
+    <section aria-labelledby="health-title" class="panel p-5 sm:p-6">
+      <h2 id="health-title" class="text-xl">{{ t('network.healthTitle') }}</h2>
+      <p class="mt-1 mb-4 max-w-prose text-sm text-ink-2">{{ t('network.healthIntro') }}</p>
+      <div v-if="!ready" class="space-y-3">
+        <div v-for="i in 5" :key="i" class="skeleton h-11" />
+      </div>
+      <NodeHealthTable v-else :rows="rows" :health="health" :now="now" />
     </section>
 
     <section aria-labelledby="fleet-title" class="panel p-5 sm:p-6">

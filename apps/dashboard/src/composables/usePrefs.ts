@@ -35,20 +35,13 @@ export function initialLocale(): Locale {
   return navigator.language?.toLowerCase().startsWith('ar') ? 'ar' : 'en';
 }
 
-const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
-
+/** Light unless the reader has switched to dark themselves. */
 function initialTheme(): Theme {
   const saved = stored(THEME_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  return systemDark.matches ? 'dark' : 'light';
+  return saved === 'dark' ? 'dark' : 'light';
 }
 
 const theme = ref<Theme>(initialTheme());
-
-// Follow the system until the reader picks a theme themselves.
-systemDark.addEventListener('change', (event) => {
-  if (!stored(THEME_KEY)) theme.value = event.matches ? 'dark' : 'light';
-});
 
 watch(
   theme,

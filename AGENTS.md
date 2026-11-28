@@ -4,7 +4,9 @@ This file provides guidance to AI coding agents when working with code in this r
 
 ## Project Overview
 
-Open-source distributed air quality monitoring network for Tripoli, Lebanon using solar-powered LoRaWAN sensors to measure PM2.5, PM10, temperature, and humidity.
+**Atrigrid**: an open sensing grid for Tripoli, Lebanon — solar-powered LoRaWAN sensor nodes, rooftop gateways, and one open platform. The first network, **Atri Air**, measures PM2.5, PM10, temperature and humidity; water (Atri Water) and power (Atri Power) are planned on the same grid. Today the nodes carry air quality sensors only.
+
+**Repo:** `TripoliLabs/atrigrid` (formerly `air-quality-monitoring`)
 
 **Organization:** TripoliLabs
 **License:** AGPL-3.0 (keeps project open source forever, prevents closed-source SaaS exploitation)
@@ -15,8 +17,11 @@ Open-source distributed air quality monitoring network for Tripoli, Lebanon usin
 > contracts, pnpm+Node, Biome/ESLint split).
 >
 > **Deployment & hosting strategy:** see [`docs/deployment-and-strategy.md`](docs/deployment-and-strategy.md)
-> — Hetzner (self-hosted, staging + prod), self-hosted Timescale (TigerData retired),
-> Mosquitto, Alloy → Grafana Cloud, backups, secrets delivery, firmware roadmap.
+> — Netcup (self-hosted, production only), self-hosted Timescale (TigerData retired),
+> Mosquitto, no monitoring stack, backups, secrets delivery, firmware roadmap.
+>
+> **Production deployment & runbooks:** see [`docs/production-deployment.md`](docs/production-deployment.md)
+> — netcup bootstrap, no-downtime deploys, server-side secrets, backups (issue #51).
 
 ## Architecture Overview
 
@@ -49,7 +54,7 @@ ESP32 Sensors → LoRaWAN Gateway → ChirpStack → MQTT
 > **self-hosted TimescaleDB** (full TSL — compression/continuous-aggregates/retention);
 > relational app data + ChirpStack state live on **self-hosted PostgreSQL**. They do
 > not cross-join natively — readings are enriched with metadata in the app layer.
-> On Hetzner we self-host both (TigerData retired), so the split is now a *choice*
+> On Netcup we self-host both (TigerData retired), so the split is now a *choice*
 > (isolate ingestion write-load) and can be co-located — see
 > [`docs/deployment-and-strategy.md`](docs/deployment-and-strategy.md).
 
@@ -69,8 +74,8 @@ ESP32 Sensors → LoRaWAN Gateway → ChirpStack → MQTT
 **Frontend:** Vue.js 3.5+ + Vite 8+ + Tailwind CSS 4 (own components and design tokens; no UI kit)
 **Maps:** MapLibre GL JS 6+ + OpenStreetMap tiles (open source, no API keys)
 **Charts:** Apache ECharts (better for real-time time-series data)
-**Observability:** OpenTelemetry → Grafana Alloy → **Grafana Cloud** (prod) · self-hosted LGTM stack local-only (dev)
-**Orchestration:** Docker Compose (local) · OpenTofu on **Hetzner Cloud** (staging + prod)
+**Logs:** structured JSON to stdout, read with `docker compose logs` · no monitoring stack (add Grafana Cloud later if ever needed)
+**Orchestration:** Docker Compose (local + production) · Ubuntu bootstrap on **Netcup**
 
 ### Tooling
 
@@ -101,7 +106,7 @@ pnpm + Turborepo monorepo. The frontend is the only pre-existing app (moved from
 `frontend/`); api/ingestion and the shared packages are fresh scaffolds.
 
 ```
-air-quality-monitoring/
+atrigrid/
 ├── apps/
 │   ├── dashboard/         # Vue 3 + Vite SPA  (@aq/dashboard, ESLint+Prettier)
 │   └── api/               # NestJS public REST + WS  (@aq/api, Biome)
@@ -112,8 +117,7 @@ air-quality-monitoring/
 │   ├── domain/            # @aq/domain — AQI calc, units, core types
 │   ├── contracts/         # @aq/contracts — Zod schemas (DTOs + events)
 │   ├── db/                # @aq/db — Drizzle: relational + telemetry clients/schema
-│   ├── telemetry-codec/   # @aq/telemetry-codec — LoRa payload spec + decoder
-│   └── observability/     # @aq/observability — logger / OTel init
+│   └── telemetry-codec/   # @aq/telemetry-codec — LoRa payload spec + decoder
 ├── firmware/              # ESP32 firmware (ports & adapters)
 │   ├── core/              #   portable C: sensor HAL + payload codec + downlink config (host- & target-buildable)
 │   ├── sim/               #   host adapter: simulated PMS7003/BME280 + entrypoint (used by the simulator)
@@ -122,9 +126,8 @@ air-quality-monitoring/
 │   └── platformio.ini     #   ESP-IDF build
 ├── edge/
 │   └── chirpstack/        # ChirpStack v4 config (gateway)
-├── infra/                 # OpenTofu (Hetzner) — modules/ + environments/
+├── infra/                 # Netcup bootstrap + Docker ingress firewall
 ├── deploy/
-│   ├── observability/     # LGTM stack configs (Prometheus, Grafana provisioning)
 │   └── onprem/            # gateway-box provisioning (ansible/cloud-init)
 ├── database/init/         # local Postgres init (pg_trgm for ChirpStack)
 ├── mqtt/                  # local Mosquitto config
@@ -229,7 +232,6 @@ host (`pnpm dev`) for hot-reload. Uses profiles to keep the default lean.
 
 ```bash
 docker compose up -d                              # full stack: data plane + migrate (one-shot) + api/ingestion/dashboard + simulator
-docker compose --profile observability up -d      # + Grafana / Prometheus / Loki
 docker compose logs -f ingestion                  # watch readings being ingested
 docker compose up -d --scale simulator=0          # run without the traffic simulator
 docker compose down                               # Stop (add -v to wipe volumes + DB schema)
@@ -242,7 +244,7 @@ realistic ChirpStack uplinks for the fixture nodes, so the pipeline runs on live
 data (simulator → Mosquitto → ingestion → TimescaleDB + Redis → API).
 
 Local Postgres (5432) and TimescaleDB (5439, full-TSL) mirror the self-hosted
-relational + telemetry DBs that run on the Hetzner box in staging/prod.
+relational + telemetry DBs that run on the Netcup box in production.
 
 ### Pre-commit Hooks (Lefthook)
 
@@ -307,13 +309,13 @@ ChirpStack + simulator pipeline) and the ESP32 cross-compile
 - Real PostgreSQL (relational + time-series in one engine)
 - Automatic retention policies for data cleanup
 - **Hosting:** the TSL features (compression/continuous-aggregates/retention) need
-  the full edition. We **self-host it on the Hetzner box** (just Postgres + the
+  the full edition. We **self-host it on the Netcup box** (just Postgres + the
   extension) — no managed telemetry DB. TigerData is retired; DO Managed Postgres
   was never viable (Apache-2.0 edition only). See docs/deployment-and-strategy.md.
 
 ### Why two separate databases? (ADR-001)
 - Historically forced: DO Managed Postgres couldn't run Timescale TSL. **Self-hosting
-  on Hetzner removes that constraint**, so the split is now a *choice* — isolate
+  on Netcup removes that constraint**, so the split is now a *choice* — isolate
   ingestion write-load from app reads — and both can be **co-located on one box**
   for Phase 1 (one thing to back up/patch). Split onto separate boxes when load demands.
 
@@ -536,7 +538,7 @@ Sensor readings JSON structure:
 - ChirpStack Docs: https://www.chirpstack.io/docs/
 - TimescaleDB Docs: https://docs.timescale.com/
 - TimescaleDB Docs: https://docs.timescale.com/
-- OpenTofu Docs: https://opentofu.org/docs/
+- Production runbook: docs/production-deployment.md
 - MapLibre GL JS: https://maplibre.org/maplibre-gl-js/docs/
 
 **LoRaWAN & Air Quality:**

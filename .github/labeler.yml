@@ -50,8 +50,3 @@ infrastructure:
       - 'deploy/**/*'
       - '.github/**/*'
 
-observability:
-  - changed-files:
-    - any-glob-to-any-file:
-      - 'deploy/observability/**/*'
-      - 'packages/observability/**/*'
