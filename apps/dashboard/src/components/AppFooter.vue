@@ -5,7 +5,7 @@ import AppIcon from './AppIcon.vue';
 import BrandMark from './BrandMark.vue';
 
 const { t } = useLocale();
-const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
+const REPO = 'https://github.com/TripoliLabs/atrigrid';
 </script>
 
 <template>

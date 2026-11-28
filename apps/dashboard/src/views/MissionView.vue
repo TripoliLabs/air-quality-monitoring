@@ -4,19 +4,24 @@
  * built, and what joins it after air. Atri Air lives under /air.
  */
 import '@fontsource/noto-sans-phoenician/400.css';
+// Served by the site itself (copied into the build), not fetched from GitHub.
+import WHITEPAPER from '../../../../docs/whitepaper/atrigrid-white-paper.pdf?url';
 import AppIcon from '../components/AppIcon.vue';
 import GatewayScroll from '../components/GatewayScroll.vue';
 import GridMap from '../components/GridMap.vue';
 import NodeScroll from '../components/NodeScroll.vue';
 import PlacesStory from '../components/PlacesStory.vue';
+import MissionStatement from '../components/MissionStatement.vue';
 import FamilyTree from '../components/FamilyTree.vue';
 import BandChart from '../components/BandChart.vue';
+import { ref } from 'vue';
 import { useLocale } from '../composables/useLocale';
 
 const { t, n } = useLocale();
+/** Which stage of the hero map's build is playing (0 = not started). */
+const mapStage = ref(0);
 
-const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
-const WHITEPAPER = `${REPO}/blob/main/docs/whitepaper/atrigrid-white-paper.pdf`;
+const REPO = 'https://github.com/TripoliLabs/atrigrid';
 
 const principles = ['open', 'outages', 'city'] as const;
 const layers = [
@@ -54,19 +59,39 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
           </div>
         </div>
         <figure>
-          <GridMap :label="t('mission.mapLabel')" />
-          <figcaption class="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-3">
-            <span class="inline-flex items-center gap-2"
-              ><span class="size-2.5 rounded-full bg-brand" />{{ t('mission.mapSensor') }}</span
-            >
-            <span class="inline-flex items-center gap-2"
-              ><span class="size-2.5 rounded-[3px] bg-ink" />{{ t('mission.mapGateway') }}</span
-            >
-            <span>{{ t('mission.mapNote') }}</span>
+          <GridMap :label="t('mission.mapLabel')" @stage="mapStage = $event" />
+          <figcaption class="mt-4">
+            <!-- one line per stage of the build, sharing a cell so nothing jumps -->
+            <p class="grid min-h-12 font-medium" aria-live="polite">
+              <span
+                v-for="k in 3"
+                :key="k"
+                class="transition-[opacity,translate] duration-500 [grid-area:1/1]"
+                :class="mapStage === k ? 'opacity-100' : 'invisible translate-y-1 opacity-0'"
+                >{{ t(`mission.mapStages.s${k}`) }}</span
+              >
+            </p>
+            <span class="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm text-ink-3">
+              <span class="inline-flex items-center gap-2"
+                ><span class="size-2.5 rounded-full bg-brand" />{{ t('mission.mapSensor') }}</span
+              >
+              <span class="inline-flex items-center gap-2"
+                ><span class="size-2.5 rounded-[3px] bg-ink" />{{ t('mission.mapGateway') }}</span
+              >
+              <span class="inline-flex items-center gap-2"
+                ><span
+                  class="size-3 rounded-full border border-dashed border-brand/60 bg-brand/10"
+                />{{ t('mission.mapCoverage') }}</span
+              >
+              <span>{{ t('mission.mapNote') }}</span>
+            </span>
           </figcaption>
         </figure>
       </div>
     </section>
+
+    <!-- The mission, in one statement -->
+    <MissionStatement />
 
     <!-- 2. The name: Atri + grid -->
     <section aria-labelledby="name-title" class="shell py-16 sm:py-24">
@@ -136,7 +161,7 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
       </div>
     </section>
 
-    <!-- 3. Why -->
+    <!-- 3. How we build it: principles -->
     <section aria-labelledby="why-title" class="border-y bg-sunken/60">
       <div
         class="shell grid grid-cols-1 gap-10 py-16 sm:py-24 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-16"
@@ -148,7 +173,6 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
           >
             {{ t('mission.whyTitle') }}
           </h2>
-          <p class="mt-5 max-w-prose text-lg">{{ t('mission.whyBody') }}</p>
         </div>
         <ul class="divide-y divide-line">
           <li v-for="id in principles" :key="id" class="py-4 first:pt-0">
@@ -284,9 +308,9 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
             {{ t('about.github') }}
             <AppIcon name="external" />
           </a>
-          <a :href="WHITEPAPER" target="_blank" rel="noopener" class="btn btn-quiet">
+          <a :href="WHITEPAPER" download="atrigrid-white-paper.pdf" class="btn btn-quiet">
             {{ t('about.whitepaper') }}
-            <AppIcon name="external" />
+            <AppIcon name="download" />
           </a>
           <RouterLink :to="{ name: 'data' }" class="btn btn-quiet">{{
             t('data.title')

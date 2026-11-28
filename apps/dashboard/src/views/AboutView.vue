@@ -7,7 +7,7 @@ import { AQI_CATEGORIES } from '../lib/aqi';
 
 const { t, n } = useLocale();
 const aqi = useAqi();
-const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
+const REPO = 'https://github.com/TripoliLabs/atrigrid';
 
 const steps = ['measure', 'send', 'process', 'show'] as const;
 const built = ['solar', 'radio', 'open'] as const;

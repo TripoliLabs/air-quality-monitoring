@@ -199,7 +199,7 @@ export default {
   about: {
     title: 'About Atri Air',
     lede: 'An open network of solar-powered sensors that measures the air in Tripoli, Lebanon, and publishes every reading as it arrives.',
-    whyTitle: 'Why it exists',
+    whyTitle: 'How we build it',
     why1: 'Tripoli has almost no public air monitoring. Diesel generators run for most of the day, traffic is dense, and nobody can say how bad the air is on a given street at a given hour.',
     why2: 'Atri Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
     scaleTitle: 'Reading the scale',
@@ -318,7 +318,7 @@ export default {
         backhaul: '4G, Ethernet or Wi-Fi to our server',
       },
     },
-    whitepaper: 'Read the white paper (PDF)',
+    whitepaper: 'Download the white paper (PDF)',
     limitsTitle: 'What to keep in mind',
     limits:
       'These are low-cost sensors, not regulatory monitors. They are good at showing differences between places and times; a single reading can be off, especially in fog or very humid air.',
@@ -372,10 +372,25 @@ export default {
       'Small solar-powered sensors across the city send what they measure by long-range radio to one open platform. We start with the air. Water, power and more will follow on the same grid.',
     ctaAir: 'See the air now',
     ctaHow: 'How the grid works',
-    mapLabel: 'Tripoli drawn as a grid of points, with the first sensor sites linked to a gateway',
+    mapLabel:
+      'Tripoli drawn as a grid of points. Three rooftop gateways in a triangle each cover about 2.5 km, together the whole city, and sensors across it link to the nearest one.',
     mapSensor: 'Sensor',
     mapGateway: 'Gateway',
-    mapNote: 'Example sites',
+    mapNote: 'Illustrative layout, to scale',
+    mapCoverage: 'Gateway range, about 2.5 km',
+    mapPlaces: {
+      sea: 'Mediterranean Sea',
+      mina: 'El Mina',
+      tabbaneh: 'Bab al-Tabbaneh',
+      qobbeh: 'Qobbeh',
+      tripoli: 'Tripoli',
+      abouSamra: 'Abou Samra',
+    },
+    mapStages: {
+      s1: 'A gateway on a rooftop hears every sensor within about 2.5 km.',
+      s2: 'Three gateways in a triangle overlap, so the whole city is covered.',
+      s3: 'Readings go by radio to the gateways, then over 4G to the open platform.',
+    },
     nameTitle: 'Atri + grid',
     nameLede: 'The name joins the oldest name of the city to what we are building in it.',
     atriLetters: 'aleph · taw · resh, read right to left',
@@ -387,8 +402,14 @@ export default {
     gridBody:
       'A grid of points across Tripoli, each one sensing, all of them connected. Like the power grid, it is infrastructure: built once, and used for many things.',
     whyTitle: 'Why we are building it',
-    whyBody:
-      'Tripoli runs on generators for much of the day, and nobody can say how clean its air is, how steady its power is, or when its water comes. Atrigrid gives the city those numbers, in the open, so residents, doctors, journalists and the municipality all see the same facts.',
+    statement: {
+      title: 'Tripoli decides without data.',
+      air: 'Almost no public station measures the air its people breathe.',
+      power: 'No one keeps a public record of when the power cuts or the water comes.',
+      blind: 'So choices about generators, traffic and health are made in the dark.',
+      turn: 'Atrigrid measures the city street by street and publishes every number, so residents, doctors, journalists and the municipality all start from the same facts.',
+      next: 'Air first. Then water and power.',
+    },
     principles: {
       open: {
         title: 'Open from end to end',
@@ -430,8 +451,8 @@ export default {
       },
       roof: {
         title: 'Gateways on rooftops',
-        body: 'Up with the water tanks and the dishes. One gateway hears every sensor within a few kilometres.',
-        alt: 'The Atrigrid gateway and its antenna on a pole, on a Tripoli rooftop between black and blue water tanks, the sea behind',
+        body: 'Clamped to the edge of a roof, above the traffic. One gateway hears every sensor within a few kilometres.',
+        alt: 'The Atrigrid gateway on a pole clamped to a rooftop parapet, above a Tripoli street with cars, trees and generator cables',
       },
       balcony: {
         title: 'On a shop or a balcony',
@@ -481,7 +502,7 @@ export default {
     law: {
       band: {
         title: 'A band for short-range devices',
-        body: 'Lebanon’s national frequency table, published by the TRA, assigns 862–870 MHz to short-range devices, following the European recommendation ERC 70‑03. LoRaWAN’s EU868 plan uses this same band.',
+        body: 'Lebanon’s national frequency table, published by the TRA, assigns 862–870 MHz to short-range devices, following the European recommendation ERC 70‑03. LoRaWAN’s EU868 plan uses this same band.',
       },
       power: {
         title: 'Inside the power limit',
