@@ -269,12 +269,18 @@ const placed = computed(() => {
 
       <div>
         <h2 :id="titleId" class="text-xl sm:text-2xl">{{ title }}</h2>
-        <ol class="mt-2 space-y-1 sm:mt-4">
+        <!-- Below lg only the current step shows. All three share one grid cell, so
+             the block keeps the tallest step's height and nothing jumps when it changes. -->
+        <ol class="mt-2 grid sm:mt-4 lg:block lg:space-y-1">
           <li
             v-for="(id, i) in steps"
             :key="id"
-            class="border-s-2 py-2 ps-4 transition-colors duration-300"
-            :class="step === i || reduced ? 'border-brand' : 'border-line opacity-55 max-lg:hidden'"
+            class="border-s-2 py-2 ps-4 transition-[opacity,border-color] duration-300 max-lg:[grid-area:1/1]"
+            :class="
+              step === i || reduced
+                ? 'border-brand'
+                : 'border-line opacity-55 max-lg:invisible max-lg:opacity-0'
+            "
           >
             <h3 class="font-medium">{{ t(`${messages}.steps.${id}.title`) }}</h3>
             <p class="mt-0.5 text-[0.9375rem] text-ink-2">
