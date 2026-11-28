@@ -112,9 +112,16 @@ function measure(): void {
   raf = 0;
   const el = root.value;
   if (!el || reduced) return;
+  // Measured against the sticky frame, not window.innerHeight: on a phone the
+  // address bar hides and returns as you scroll, which changes innerHeight and
+  // would make the model jump open or closed. The frame is sized in svh, so it
+  // stays the same height.
+  const frame = el.firstElementChild as HTMLElement | null;
+  if (!frame) return;
   const rect = el.getBoundingClientRect();
-  const travel = rect.height - window.innerHeight;
-  const p = travel > 0 ? -rect.top / travel : 0;
+  const pinnedAt = Number.parseFloat(getComputedStyle(frame).top) || 0;
+  const travel = rect.height - frame.offsetHeight;
+  const p = travel > 0 ? (pinnedAt - rect.top) / travel : 0;
   // Hold closed for a moment, open over most of the scroll, hold open at the end.
   open.value = smooth((p - 0.08) / 0.78);
   draw();

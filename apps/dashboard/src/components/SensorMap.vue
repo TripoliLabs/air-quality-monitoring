@@ -112,6 +112,15 @@ const features = computed((): SensorFeatures => {
 });
 
 /** Basemap labels in the reader's script; the style ships both. */
+/** MapLibre's own hint shown when one finger (or a plain scroll) lands on the map. */
+function gestureText(): Record<string, string> {
+  return {
+    'CooperativeGesturesHandler.MobileHelpText': t('map.gestureMobile'),
+    'CooperativeGesturesHandler.WindowsHelpText': t('map.gestureDesktop'),
+    'CooperativeGesturesHandler.MacHelpText': t('map.gestureMac'),
+  };
+}
+
 function localiseLabels(m: MapLibreMap): void {
   const name: ExpressionSpecification =
     locale.value === 'ar'
@@ -236,6 +245,7 @@ onMounted(() => {
       attributionControl: { compact: true },
       // On a phone, one finger scrolls the page and two move the map.
       cooperativeGestures: true,
+      locale: gestureText(),
       interactive: !props.compact,
     });
   } catch {
@@ -288,6 +298,19 @@ watch(theme, (value) => {
 
 watch(locale, () => {
   if (map.value && styleReady) localiseLabels(map.value);
+  // MapLibre writes its gesture hint once, when the map is created.
+  const text = gestureText();
+  const set = (selector: string, value: string): void => {
+    const el = container.value?.querySelector(selector);
+    if (el) el.textContent = value;
+  };
+  set('.maplibregl-mobile-message', text['CooperativeGesturesHandler.MobileHelpText']);
+  set(
+    '.maplibregl-desktop-message',
+    /Mac|iPhone|iPad/.test(navigator.platform)
+      ? text['CooperativeGesturesHandler.MacHelpText']
+      : text['CooperativeGesturesHandler.WindowsHelpText'],
+  );
 });
 
 watch(

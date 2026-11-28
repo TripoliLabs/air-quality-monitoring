@@ -44,13 +44,26 @@ async function animate(): Promise<void> {
     import('gsap/ScrollTrigger'),
   ]);
   gsap.registerPlugin(ScrollTrigger);
+  // A phone's address bar hides and returns while scrolling. Do not re-measure for it.
+  ScrollTrigger.config({ ignoreMobileResize: true });
+  const frame = el.firstElementChild as HTMLElement;
+  // On touch screens the slow zoom reads as pictures growing and shrinking under the
+  // finger whenever the scroll direction changes, so it is kept for mouse pointers only.
+  const zoom = !window.matchMedia('(pointer: coarse)').matches;
   const ctx = gsap.context(() => {
     const figs = gsap.utils.toArray<HTMLElement>('[data-place]', el);
     const bars = gsap.utils.toArray<HTMLElement>('[data-bar]', el);
     // Each scene holds for 2 units; the next one wipes up over the last 0.8.
     const tl = gsap.timeline({
       defaults: { ease: 'none' },
-      scrollTrigger: { trigger: el, start: 'top top', end: 'bottom bottom', scrub: 0.5 },
+      // Start and end come from the track and its sticky frame (both sized in svh),
+      // never from the window height, so the address bar cannot shift the story.
+      scrollTrigger: {
+        trigger: el,
+        start: () => `top top+=${Number.parseFloat(getComputedStyle(frame).top) || 0}`,
+        end: () => `+=${el.offsetHeight - frame.offsetHeight}`,
+        scrub: 0.5,
+      },
     });
     figs.forEach((fig, i) => {
       const img = fig.querySelector('img');
@@ -65,7 +78,7 @@ async function animate(): Promise<void> {
         );
         tl.fromTo(cap, { autoAlpha: 0, y: 32 }, { autoAlpha: 1, y: 0, duration: 0.4 }, at + 0.5);
       }
-      tl.fromTo(img, { scale: 1.14 }, { scale: 1, duration: i === 0 ? 2 : 2.8 }, at);
+      if (zoom) tl.fromTo(img, { scale: 1.14 }, { scale: 1, duration: i === 0 ? 2 : 2.8 }, at);
       tl.fromTo(bars[i], { scaleX: 0 }, { scaleX: 1, duration: i === 0 ? 2 : 2.8 }, at);
       if (i < figs.length - 1) {
         tl.to(cap, { autoAlpha: 0, y: -24, duration: 0.3 }, i * 2 + 1.5 - 0.8);

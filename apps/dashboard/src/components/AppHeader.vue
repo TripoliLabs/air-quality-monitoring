@@ -19,7 +19,7 @@ const inAir = computed(() => route.meta.section === 'air');
   <header
     class="sticky top-0 z-40 border-b border-line/70 bg-bg/85 backdrop-blur-md supports-[backdrop-filter]:bg-bg/75"
   >
-    <div class="shell flex h-14 items-center gap-3 sm:h-16 sm:gap-6">
+    <div class="shell flex h-14 items-center gap-3 sm:h-16 sm:gap-6 md:max-lg:gap-3">
       <RouterLink
         :to="{ name: 'home' }"
         class="flex items-center gap-2.5"
@@ -51,7 +51,7 @@ const inAir = computed(() => route.meta.section === 'air');
           v-for="item in NAV_ITEMS"
           :key="item.name"
           :to="{ name: item.name }"
-          class="rounded-control px-3 py-2 text-sm text-ink-2 transition-colors hover:text-ink"
+          class="rounded-control px-3 py-2 text-sm whitespace-nowrap text-ink-2 transition-colors hover:text-ink md:max-lg:px-2"
           active-class="!text-ink bg-sunken font-medium"
         >
           {{ t(item.label) }}
