@@ -11,8 +11,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Atrigrid — a sensing grid for Tripoli</title>
     <script>
-      // Apply the saved (or system) language and theme before first paint, so the
-      // page never flashes in the wrong direction or the wrong colours.
+      // Apply the saved language (or the system's) and theme (light unless chosen)
+      // before first paint, so the page never flashes the wrong direction or colours.
       // Kept in step with src/composables/usePrefs.ts.
       (function () {
         var root = document.documentElement;
@@ -30,10 +30,7 @@
         root.lang = locale;
         root.dir = locale === 'ar' ? 'rtl' : 'ltr';
         var theme = get('aq.theme');
-        if (theme !== 'light' && theme !== 'dark') {
-          theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-        }
-        root.dataset.theme = theme;
+        root.dataset.theme = theme === 'dark' ? 'dark' : 'light';
       })();
     </script>
   </head>
