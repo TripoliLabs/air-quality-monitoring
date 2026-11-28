@@ -1,21 +1,14 @@
 <script setup lang="ts">
 /**
- * Atrigrid and the networks that share it: Atri Air (live, links into the air
- * dashboard), then water, power and more. A vertical tree on narrow screens,
+ * Atrigrid and the networks that share it: Atri Air (in progress, links into the
+ * air dashboard), then water, power and more. A vertical tree on narrow screens,
  * a root over four branches on wide ones. The branches grow in once on scroll.
  */
-import { storeToRefs } from 'pinia';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useAqi } from '../composables/useAqi';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useLocale } from '../composables/useLocale';
-import { useAirStore } from '../stores/air';
 import AppIcon from './AppIcon.vue';
-import LiveIndicator from './LiveIndicator.vue';
 
-const { t, n } = useLocale();
-const aqi = useAqi();
-const { city, ready } = storeToRefs(useAirStore());
-const air = computed(() => aqi.category(city.value.aqi));
+const { t } = useLocale();
 
 const BRANCHES = ['air', 'water', 'power', 'more'] as const;
 
@@ -96,13 +89,6 @@ onBeforeUnmount(() => cleanup?.());
           <h3 class="mt-3 text-xl font-semibold">{{ t(`mission.roadmap.${id}.title`) }}</h3>
           <p class="mt-1.5 text-[0.9375rem] text-ink-2">{{ t(`mission.roadmap.${id}.body`) }}</p>
           <template v-if="id === 'air'">
-            <p v-if="ready && air" class="mt-4 flex items-center gap-2 text-sm">
-              <LiveIndicator />
-              <span :style="{ color: aqi.text(city.aqi) }" class="font-medium">{{
-                t(`aqi.names.${air.id}`)
-              }}</span>
-              <span class="num text-ink-3">AQI {{ n(city.aqi ?? 0) }}</span>
-            </p>
             <RouterLink :to="{ name: 'air' }" class="btn btn-primary mt-auto w-full">
               {{ t('mission.openAir') }}
               <AppIcon name="chevron" directional />
