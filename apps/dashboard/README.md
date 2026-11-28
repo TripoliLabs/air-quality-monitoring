@@ -1,6 +1,6 @@
 # Dashboard (`@aq/dashboard`)
 
-The public face of Qalawun: live air quality for Tripoli, in English and Arabic.
+The public face of Atrigrid, a sensing grid for Tripoli: the mission page at `/` and Atrigrid Air, live air quality, under `/air`. In English and Arabic.
 Vue 3, Vite, Tailwind CSS 4, MapLibre GL JS and Apache ECharts. There is no UI
 kit; the components and the design tokens live in this package.
 

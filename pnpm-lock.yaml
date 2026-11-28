@@ -263,9 +263,15 @@ importers:
       '@fontsource-variable/readex-pro':
         specifier: ^5.3.0
         version: 5.3.0
+      '@fontsource/noto-sans-phoenician':
+        specifier: 5.3.0
+        version: 5.3.0
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
+      gsap:
+        specifier: 3.15.1
+        version: 3.15.1
       maplibre-gl:
         specifier: ^6.12.0
         version: 6.12.0
@@ -1151,6 +1157,9 @@ packages:
 
   '@fontsource-variable/readex-pro@5.3.0':
     resolution: {integrity: sha512-ebrEcz8sjzQk92x6K3WtYzOgEKTIDe5D+iPqef0YYvPdqCfxzVkRgpsog5POX4sWa7e4wccCQ1IhmMuRka2hZg==}
+
+  '@fontsource/noto-sans-phoenician@5.3.0':
+    resolution: {integrity: sha512-tzzDswaesogCh+m+S9/wnzXGNpuKxv0IcF/I6AyIVTdmBYLebU3hVtLifY32q/+CTdVbM/DtynO73+VKzOehlg==}
 
   '@grpc/grpc-js@1.14.5':
     resolution: {integrity: sha512-7VZM+SVdEcUUqSQeNI3zM8Qs/BhQKZndPo2h5VkYkAM8Iz0wJIa8mKV5ekQGqG8UUsnkQ0NMxIxwkIHYvj0qOw==}
@@ -3405,6 +3414,9 @@ packages:
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
 
+  gsap@3.15.1:
+    resolution: {integrity: sha512-63yjWRFWj3QRP1UOuD8kcidCcy3nxb1mMRpwHr/xJRvPfm9GtWOXFAYUiL0ro1fgPq2nY53LR+98pAgy9BumBg==}
+
   has-flag@4.0.0:
     resolution: {integrity: sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ==}
     engines: {node: '>=8'}
@@ -5431,6 +5443,8 @@ snapshots:
       levn: 0.4.1
 
   '@fontsource-variable/readex-pro@5.3.0': {}
+
+  '@fontsource/noto-sans-phoenician@5.3.0': {}
 
   '@grpc/grpc-js@1.14.5':
     dependencies:
@@ -7951,6 +7965,8 @@ snapshots:
   gopd@1.2.0: {}
 
   graceful-fs@4.2.11: {}
+
+  gsap@3.15.1: {}
 
   has-flag@4.0.0: {}
 

@@ -5,7 +5,7 @@ import AppIcon from './AppIcon.vue';
 import BrandMark from './BrandMark.vue';
 
 const { t } = useLocale();
-const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
+const REPO = 'https://github.com/TripoliLabs/atrigrid';
 </script>
 
 <template>
@@ -22,6 +22,16 @@ const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
 
       <nav :aria-label="t('nav.main')">
         <ul class="grid grid-cols-2 gap-x-10 gap-y-2 text-sm text-ink-2 sm:grid-cols-3">
+          <li>
+            <RouterLink :to="{ name: 'home' }" class="hover:text-ink">{{
+              t('nav.mission')
+            }}</RouterLink>
+          </li>
+          <li>
+            <RouterLink :to="{ name: 'air' }" class="hover:text-ink">{{
+              t('nav.airFull')
+            }}</RouterLink>
+          </li>
           <li v-for="item in NAV_ITEMS" :key="item.name">
             <RouterLink :to="{ name: item.name }" class="hover:text-ink">{{
               t(item.label)

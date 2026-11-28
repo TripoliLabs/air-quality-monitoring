@@ -7,13 +7,14 @@ declare module 'vue-router' {
     title?: string;
     /** The view shows live data and cannot render without the store. */
     needsData?: boolean;
+    /** Which part of the platform the page belongs to; drives the header and tab bar. */
+    section?: 'platform' | 'air';
   }
 }
 
 /**
- * Primary navigation, in order. Adding a section to the platform is one entry
- * here plus its route below; the header and the mobile tab bar both render
- * from this list.
+ * Atri Air's navigation, in order. The header and the mobile tab bar both
+ * render from this list on every /air page.
  */
 export const NAV_ITEMS: { name: string; label: string; icon: IconName }[] = [
   { name: 'live', label: 'nav.live', icon: 'live' },
@@ -23,50 +24,79 @@ export const NAV_ITEMS: { name: string; label: string; icon: IconName }[] = [
   { name: 'about', label: 'nav.about', icon: 'about' },
 ];
 
+/** The platform's own pages: the mission page and its sections. */
+export const PLATFORM_NAV: { label: string; to: { name: string; hash?: string } }[] = [
+  { label: 'nav.air', to: { name: 'air' } },
+  { label: 'nav.how', to: { name: 'home', hash: '#how' } },
+  { label: 'nav.roadmap', to: { name: 'home', hash: '#roadmap' } },
+];
+
+const air = { section: 'air' as const };
+
 const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'home', component: () => import('./views/HomeView.vue') },
   {
-    path: '/live',
+    path: '/',
+    name: 'home',
+    component: () => import('./views/MissionView.vue'),
+    meta: { section: 'platform' },
+  },
+  {
+    path: '/air',
+    name: 'air',
+    component: () => import('./views/HomeView.vue'),
+    meta: { title: 'nav.air', ...air },
+  },
+  {
+    path: '/air/live',
     name: 'live',
     component: () => import('./views/LiveView.vue'),
-    meta: { title: 'nav.live', needsData: true },
+    meta: { title: 'nav.live', needsData: true, ...air },
   },
   {
-    path: '/sensor/:id',
+    path: '/air/sensor/:id',
     name: 'sensor',
     component: () => import('./views/SensorView.vue'),
-    meta: { title: 'nav.live', needsData: true },
+    meta: { title: 'nav.live', needsData: true, ...air },
   },
   {
-    path: '/neighborhood/:id',
+    path: '/air/neighborhood/:id',
     name: 'neighborhood',
     component: () => import('./views/NeighborhoodView.vue'),
-    meta: { title: 'nav.live', needsData: true },
+    meta: { title: 'nav.live', needsData: true, ...air },
   },
   {
-    path: '/trends',
+    path: '/air/trends',
     name: 'trends',
     component: () => import('./views/TrendsView.vue'),
-    meta: { title: 'nav.trends', needsData: true },
+    meta: { title: 'nav.trends', needsData: true, ...air },
   },
   {
-    path: '/network',
+    path: '/air/network',
     name: 'network',
     component: () => import('./views/NetworkView.vue'),
-    meta: { title: 'nav.network', needsData: true },
+    meta: { title: 'nav.network', needsData: true, ...air },
   },
   {
-    path: '/data',
+    path: '/air/data',
     name: 'data',
     component: () => import('./views/DataView.vue'),
-    meta: { title: 'data.title' },
+    meta: { title: 'data.title', ...air },
   },
   {
-    path: '/about',
+    path: '/air/about',
     name: 'about',
     component: () => import('./views/AboutView.vue'),
-    meta: { title: 'about.title' },
+    meta: { title: 'about.title', ...air },
   },
+
+  // Addresses from before the platform moved the air pages under /air.
+  { path: '/live', redirect: { name: 'live' } },
+  { path: '/sensor/:id', redirect: (to) => ({ name: 'sensor', params: to.params }) },
+  { path: '/neighborhood/:id', redirect: (to) => ({ name: 'neighborhood', params: to.params }) },
+  { path: '/trends', redirect: { name: 'trends' } },
+  { path: '/network', redirect: { name: 'network' } },
+  { path: '/data', redirect: { name: 'data' } },
+  { path: '/about', redirect: { name: 'about' } },
 
   // Addresses from the previous dashboard keep working.
   { path: '/dashboard', redirect: { name: 'live' } },

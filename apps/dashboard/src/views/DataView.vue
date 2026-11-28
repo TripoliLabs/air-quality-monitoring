@@ -53,7 +53,7 @@ async function download(): Promise<void> {
       return;
     }
     const stamp = new Date().toISOString().slice(0, 10);
-    const name = `qalawun-${sensorId.value === 'all' ? 'all-sensors' : sensorId.value}-${period.value}-${stamp}`;
+    const name = `atrigrid-air-${sensorId.value === 'all' ? 'all-sensors' : sensorId.value}-${period.value}-${stamp}`;
     if (format.value === 'csv') downloadFile(toCsv(rows), `${name}.csv`, 'text/csv;charset=utf-8');
     else downloadFile(JSON.stringify(rows, null, 2), `${name}.json`, 'application/json');
   } catch {
