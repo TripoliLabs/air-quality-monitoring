@@ -12,7 +12,7 @@ import { useAirStore } from './stores/air';
 const { t, locale } = useLocale();
 const route = useRoute();
 const store = useAirStore();
-/** The phone tab bar belongs to Atrigrid Air; the platform pages don't need it. */
+/** The phone tab bar belongs to Atri Air; the platform pages don't need it. */
 const inAir = computed(() => route.meta.section === 'air');
 
 // The tab title is text too: re-translate it when the language changes.

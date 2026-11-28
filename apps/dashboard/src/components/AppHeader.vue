@@ -11,7 +11,7 @@ import LiveIndicator from './LiveIndicator.vue';
 const { t, locale, setLocale } = useLocale();
 const { isDark, toggleTheme } = useTheme();
 const route = useRoute();
-/** Inside Atrigrid Air the header carries the air pages; elsewhere, the platform's. */
+/** Inside Atri Air the header carries the air pages; elsewhere, the platform's. */
 const inAir = computed(() => route.meta.section === 'air');
 </script>
 

@@ -13,7 +13,7 @@ declare module 'vue-router' {
 }
 
 /**
- * Atrigrid Air's navigation, in order. The header and the mobile tab bar both
+ * Atri Air's navigation, in order. The header and the mobile tab bar both
  * render from this list on every /air page.
  */
 export const NAV_ITEMS: { name: string; label: string; icon: IconName }[] = [

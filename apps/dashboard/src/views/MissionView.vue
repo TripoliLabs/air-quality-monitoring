@@ -1,24 +1,19 @@
 <script setup lang="ts">
 /**
  * Atrigrid's home: what the grid is, where the name comes from, how it is
- * built, and what joins it after air. Atrigrid Air lives under /air.
+ * built, and what joins it after air. Atri Air lives under /air.
  */
 import '@fontsource/noto-sans-phoenician/400.css';
-import { storeToRefs } from 'pinia';
-import { computed } from 'vue';
 import AppIcon from '../components/AppIcon.vue';
 import GatewayScroll from '../components/GatewayScroll.vue';
 import GridMap from '../components/GridMap.vue';
-import LiveIndicator from '../components/LiveIndicator.vue';
 import NodeScroll from '../components/NodeScroll.vue';
-import { useAqi } from '../composables/useAqi';
+import PlacesStory from '../components/PlacesStory.vue';
+import FamilyTree from '../components/FamilyTree.vue';
+import BandChart from '../components/BandChart.vue';
 import { useLocale } from '../composables/useLocale';
-import { useAirStore } from '../stores/air';
 
 const { t, n } = useLocale();
-const aqi = useAqi();
-const { city, ready } = storeToRefs(useAirStore());
-const air = computed(() => aqi.category(city.value.aqi));
 
 const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
 const WHITEPAPER = `${REPO}/blob/main/docs/whitepaper/atrigrid-white-paper.pdf`;
@@ -29,7 +24,7 @@ const layers = [
   { id: 'gateways', icon: 'network' },
   { id: 'platform', icon: 'data' },
 ] as const;
-const roadmap = ['air', 'water', 'power', 'more'] as const;
+const law = ['band', 'power', 'airtime', 'approval'] as const;
 const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
 </script>
 
@@ -164,6 +159,22 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
       </div>
     </section>
 
+    <!-- Where the sensors go: a scrubbed story of rendered scenes -->
+    <section id="places" aria-labelledby="places-title" class="scroll-mt-20 pt-16 sm:pt-24">
+      <div class="shell">
+        <h2
+          id="places-title"
+          class="text-[clamp(1.75rem,1.3rem+1.8vw,2.75rem)] font-semibold tracking-[-0.02em]"
+        >
+          {{ t('mission.placesTitle') }}
+        </h2>
+        <p class="mt-3 max-w-2xl text-lg text-ink-2">{{ t('mission.placesLede') }}</p>
+      </div>
+      <div class="mt-10">
+        <PlacesStory />
+      </div>
+    </section>
+
     <!-- 4. How the grid is built -->
     <section id="how" aria-labelledby="how-title" class="shell scroll-mt-20 pt-16 sm:pt-24">
       <h2
@@ -231,49 +242,34 @@ const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
       </h2>
       <p class="mt-3 max-w-2xl text-lg text-ink-2">{{ t('mission.roadmapLede') }}</p>
 
-      <ol class="relative mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-        <!-- the grid line the stages sit on -->
-        <span
-          class="absolute inset-x-0 top-[0.6875rem] hidden h-px bg-line lg:block"
-          aria-hidden="true"
-        />
-        <li v-for="id in roadmap" :key="id" class="relative">
-          <span
-            class="relative z-10 block size-[1.375rem] rounded-full border-4 border-bg"
-            :class="id === 'air' ? 'bg-brand' : 'bg-line'"
-            aria-hidden="true"
-          />
-          <div
-            class="mt-4 h-[calc(100%-2.375rem)] rounded-panel border p-5"
-            :class="id === 'air' ? 'border-brand bg-surface' : 'bg-surface/60'"
-          >
-            <span
-              class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
-              :class="id === 'air' ? 'bg-brand text-on-brand' : 'bg-sunken text-ink-2'"
-              >{{ t(`mission.roadmap.${id}.tag`) }}</span
-            >
-            <h3 class="mt-3 text-xl font-semibold">{{ t(`mission.roadmap.${id}.title`) }}</h3>
-            <p class="mt-1.5 text-[0.9375rem] text-ink-2">{{ t(`mission.roadmap.${id}.body`) }}</p>
-            <template v-if="id === 'air'">
-              <p v-if="ready && air" class="mt-4 flex items-center gap-2 text-sm">
-                <LiveIndicator />
-                <span :style="{ color: aqi.text(city.aqi) }" class="font-medium">{{
-                  t(`aqi.names.${air.id}`)
-                }}</span>
-                <span class="num text-ink-3">AQI {{ n(city.aqi ?? 0) }}</span>
-              </p>
-              <RouterLink :to="{ name: 'air' }" class="btn btn-primary mt-4 w-full">
-                {{ t('mission.openAir') }}
-                <AppIcon name="chevron" directional />
-              </RouterLink>
-            </template>
-          </div>
-        </li>
-      </ol>
+      <FamilyTree class="mt-12" />
+    </section>
+
+    <!-- Radio rules -->
+    <section id="law" aria-labelledby="law-title" class="border-y bg-sunken/60">
+      <div class="shell py-16 sm:py-24">
+        <h2
+          id="law-title"
+          class="text-[clamp(1.75rem,1.3rem+1.8vw,2.75rem)] font-semibold tracking-[-0.02em]"
+        >
+          {{ t('mission.lawTitle') }}
+        </h2>
+        <p class="mt-3 max-w-2xl text-lg text-ink-2">{{ t('mission.lawLede') }}</p>
+        <BandChart class="mt-10" />
+        <ul class="mt-12 grid grid-cols-1 gap-x-12 gap-y-8 md:grid-cols-2">
+          <li v-for="id in law" :key="id">
+            <h3 class="font-semibold">{{ t(`mission.law.${id}.title`) }}</h3>
+            <p class="mt-1 max-w-prose text-[0.9375rem] text-ink-2">
+              {{ t(`mission.law.${id}.body`) }}
+            </p>
+          </li>
+        </ul>
+        <p class="mt-10 text-sm text-ink-3">{{ t('mission.lawSources') }}</p>
+      </div>
     </section>
 
     <!-- 6. Build it with us -->
-    <section aria-labelledby="join-title" class="shell pb-8">
+    <section aria-labelledby="join-title" class="shell pt-16 pb-8 sm:pt-24">
       <div
         class="panel flex flex-col gap-6 p-6 sm:p-10 lg:flex-row lg:items-center lg:justify-between"
       >

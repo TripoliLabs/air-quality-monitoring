@@ -9,7 +9,7 @@ export default {
     home: 'Home',
     mission: 'Mission',
     air: 'Air',
-    airFull: 'Atrigrid Air',
+    airFull: 'Atri Air',
     how: 'How it works',
     roadmap: 'Roadmap',
     live: 'Live',
@@ -197,11 +197,11 @@ export default {
     coverage: '{count} neighborhood covered | {count} neighborhoods covered',
   },
   about: {
-    title: 'About Atrigrid Air',
+    title: 'About Atri Air',
     lede: 'An open network of solar-powered sensors that measures the air in Tripoli, Lebanon, and publishes every reading as it arrives.',
     whyTitle: 'Why it exists',
     why1: 'Tripoli has almost no public air monitoring. Diesel generators run for most of the day, traffic is dense, and nobody can say how bad the air is on a given street at a given hour.',
-    why2: 'Atrigrid Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
+    why2: 'Atri Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
     scaleTitle: 'Reading the scale',
     scaleIntro:
       'The air quality index (AQI) turns particle measurements into one number from 0 to 500, using the US EPA scale. Lower is cleaner.',
@@ -419,23 +419,46 @@ export default {
         body: 'Our server checks, stores and publishes every reading: live maps, history, and an open API.',
       },
     },
-    roadmapTitle: 'Air first, then the rest of the city',
+    placesTitle: 'Where the sensors go',
+    placesLede:
+      'A sensor needs sun, open air and something to clamp to, about three metres up. Tripoli has plenty of all three.',
+    places: {
+      street: {
+        title: 'On a street lamp post',
+        body: 'Three metres above the pavement, in the air the street breathes: traffic, shop generators, dust.',
+        alt: 'A white Atrigrid sensor box with a small solar panel, clamped to a lamp post on a Tripoli street lined with shops and balconies',
+      },
+      roof: {
+        title: 'Gateways on rooftops',
+        body: 'Up with the water tanks and the dishes. One gateway hears every sensor within a few kilometres.',
+        alt: 'The Atrigrid gateway and its antenna on a pole, on a Tripoli rooftop between black and blue water tanks, the sea behind',
+      },
+      balcony: {
+        title: 'On a shop or a balcony',
+        body: 'Clamped to a post by a shop front or a balcony railing. It needs no socket and no Wi-Fi from its host.',
+        alt: 'An Atrigrid sensor box on a post beside a balcony railing',
+      },
+    },
+    placeOf: '{n} of {total}',
+    roadmapTitle: 'One grid, many networks',
     roadmapLede:
-      'Every new kind of sensor joins the same grid: the same radio, the same gateways, the same open platform.',
+      'Every network shares the same radio, gateways and open platform. Air is first and already live.',
+    roadmapRoot: 'Atrigrid',
+    roadmapRootBody: 'Shared radio, gateways and platform',
     roadmap: {
       air: {
         tag: 'Live',
-        title: 'Air',
+        title: 'Atri Air',
         body: 'Fine dust, temperature and humidity, street by street.',
       },
       water: {
         tag: 'Next',
-        title: 'Water',
+        title: 'Atri Water',
         body: 'Tank levels and supply hours, so neighbourhoods know when water comes and where it is lost.',
       },
       power: {
         tag: 'Planned',
-        title: 'Power',
+        title: 'Atri Power',
         body: 'Outage hours and generator use, measured instead of guessed.',
       },
       more: {
@@ -444,13 +467,43 @@ export default {
         body: 'Noise, heat, flooding: anything a small sensor can measure.',
       },
     },
-    openAir: 'Open Atrigrid Air',
+    openAir: 'Open Atri Air',
+    lawTitle: 'Within Lebanon’s radio rules',
+    lawLede:
+      'Atrigrid uses the 863–870 MHz band, which Lebanon sets aside for short-range radio devices.',
+    bandLabel: 'The 863–870 MHz band and the channels Atrigrid uses',
+    band: {
+      sensors: 'Sensor channels',
+      reply: 'Gateway reply (500 mW allowed)',
+      general: 'Short-range devices, 25 mW',
+      unit: 'Frequency, MHz',
+    },
+    law: {
+      band: {
+        title: 'A band for short-range devices',
+        body: 'Lebanon’s national frequency table, published by the TRA, assigns 862–870 MHz to short-range devices, following the European recommendation ERC 70‑03. LoRaWAN’s EU868 plan uses this same band.',
+      },
+      power: {
+        title: 'Inside the power limit',
+        body: 'The TRA’s short-range device specification (TRATS013) allows 25 mW e.i.r.p. on the sensor channels. Our sensors transmit at about that, set in the firmware.',
+      },
+      airtime: {
+        title: 'Little time on air',
+        body: 'Each sensor sends one short message every five minutes: well under 1% of the time, the limit used in Europe.',
+      },
+      approval: {
+        title: 'Approved gateway',
+        body: 'Our gateway, the Dragino DLOS8N, has TRA type approval.',
+      },
+    },
+    lawSources:
+      'Sources: TRA National Frequency Allocation Table (2008), TRA specification TRATS013, LoRa Alliance RP002-1.0.3.',
     joinTitle: 'Build the grid with us',
     joinBody: 'Host a sensor on your building, help with the code, or use the data.',
   },
   home: {
     title: 'They call Tripoli al‑Fayhaa, after the scent of its air.',
-    lede: 'Atrigrid Air is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
+    lede: 'Atri Air is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
     openLive: 'Open the live map',
     learn: 'How it works',
     nowLabel: 'Right now in Tripoli',
