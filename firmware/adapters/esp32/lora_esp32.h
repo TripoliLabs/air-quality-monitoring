@@ -26,6 +26,10 @@ typedef struct {
  * `down` may be NULL. 0 if the uplink was sent, -1 otherwise. */
 int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport, aq_lorawan_downlink_t *down);
 
+/* OTAA join attempts made on this wake, successful or not. Restoring the session
+ * kept in RTC RAM is not a join. */
+unsigned lorawan_join_attempts(void);
+
 #ifdef __cplusplus
 }
 #endif

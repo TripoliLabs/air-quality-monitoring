@@ -125,6 +125,8 @@ RTC_DATA_ATTR static bool s_have_nonces = false;
 RTC_DATA_ATTR static bool s_have_session = false;
 
 static bool s_joined = false;
+/* OTAA joins tried on this wake (a restored session is not a join). */
+static unsigned s_join_attempts = 0;
 
 /* Snapshot the current nonces + session into RTC RAM. */
 static void lorawan_save_state(void) {
@@ -159,6 +161,7 @@ static int lorawan_join(void) {
     }
 
     state = s_node.activateOTAA();
+    if (state != RADIOLIB_LORAWAN_SESSION_RESTORED) s_join_attempts++;
     if (state != RADIOLIB_LORAWAN_NEW_SESSION && state != RADIOLIB_LORAWAN_SESSION_RESTORED) {
         ESP_LOGE(TAG, "OTAA join failed: %d", state);
         return -1;
@@ -219,6 +222,10 @@ extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
     return 0;
 }
 
+extern "C" unsigned lorawan_join_attempts(void) {
+    return s_join_attempts;
+}
+
 #else /* !AQ_HAVE_RADIOLIB */
 /* =============================  FALLBACK STUB  ============================= */
 /* RadioLib is not on the include path (lean CMake build). Keep the symbol so the
@@ -235,5 +242,9 @@ extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
              "Add the RadioLib managed component (main/idf_component.yml) for real transmission.",
              len, fport);
     return -1;
+}
+
+extern "C" unsigned lorawan_join_attempts(void) {
+    return 0;
 }
 #endif /* AQ_HAVE_RADIOLIB */
