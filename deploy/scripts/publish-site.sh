@@ -1,0 +1,33 @@
+#!/bin/sh
+# Copies one version of the website into the volume Caddy serves. Runs inside the
+# site image, started by rollout.sh. Order matters, so no visitor ever gets a page
+# whose files are missing:
+#   1. hashed build files (assets/) are added next to the old ones, never replaced;
+#   2. every other file is copied under a temporary name, then renamed into place
+#      (a rename is atomic, so a request sees the old file or the new one, never half);
+#   3. index.html goes last, so it only points at files that are already there.
+# Old hashed files stay for 30 days, for tabs opened before a deploy.
+set -eu
+SRC=/dist
+DST=/site
+
+cd "$SRC"
+# Hashed files: a name never changes content, so an existing one is left alone.
+# (Not `cp -rn dir/.`: BusyBox copies nothing with that form.)
+find assets -type f | while read -r f; do
+  [ -e "$DST/$f" ] && continue
+  mkdir -p "$DST/$(dirname "$f")"
+  cp "$f" "$DST/$f.next"
+  mv -f "$DST/$f.next" "$DST/$f"
+done
+
+find . -type f ! -path './assets/*' ! -path ./index.html | while read -r f; do
+  mkdir -p "$DST/$(dirname "$f")"
+  cp "$f" "$DST/$f.next"
+  mv -f "$DST/$f.next" "$DST/$f"
+done
+cp index.html "$DST/index.html.next"
+mv -f "$DST/index.html.next" "$DST/index.html"
+
+find "$DST/assets" -type f -mtime +30 -delete
+echo "site published ($(find "$DST/assets" -type f | wc -l) hashed files kept)"

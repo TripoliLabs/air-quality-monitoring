@@ -1,0 +1,258 @@
+# =============================================================================
+# Atrigrid — production stack (one netcup server)
+# =============================================================================
+# Lives on the server at /opt/atrigrid/deploy/compose/, put there by the deploy
+# workflow. Images come from GHCR; nothing is built on the server. Deploys go
+# through ../scripts/deploy.sh, which never takes the website or the API offline:
+#
+#   - The website is plain files in the `site` volume. Caddy serves them itself, so
+#     the site stays up even while the API is being replaced or is down.
+#   - The API runs in one of two slots, blue or green. A deploy starts the new one,
+#     waits until it is healthy, drains the old one, then stops it.
+#   - Ingestion is replaced in place. Uplinks wait in Mosquitto meanwhile (QoS 1,
+#     persistent session), so none are lost.
+#   - Databases, Redis, Mosquitto, ChirpStack and Caddy are never restarted by a deploy.
+#
+# Files on the server next to deploy/:
+#   /opt/atrigrid/.env         secrets, written once (scripts/setup-production-secrets.sh)
+#   /opt/atrigrid/.deploy.env  which API slot is live and which version each part runs (deploy.sh)
+#
+# Only Caddy (80/443) and the gateway bridge (1700/udp) are reachable from outside.
+# =============================================================================
+
+name: atrigrid
+
+x-api: &api
+  restart: unless-stopped
+  environment:
+    NODE_ENV: production
+    PORT: 3000
+    DB_HOST: postgres
+    DB_PORT: 5432
+    DB_USERNAME: ${APP_DB_USERNAME:-atrigrid}
+    DB_PASSWORD: ${APP_DB_PASSWORD:?Required}
+    DB_NAME: ${APP_DB_NAME:-atrigrid}
+    TSDB_HOST: timescaledb
+    TSDB_PORT: 5432
+    TSDB_USERNAME: ${TSDB_USERNAME:-atrigrid}
+    TSDB_PASSWORD: ${TSDB_PASSWORD:?Required}
+    TSDB_NAME: ${TSDB_NAME:-telemetry}
+    REDIS_URL: redis://:${REDIS_PASSWORD:?Required}@redis:6379
+    ADMIN_API_KEY: ${ADMIN_API_KEY:?Required}
+    CORS_ORIGIN: https://${DOMAIN:?Required}
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
+    interval: 3s
+    timeout: 3s
+    retries: 60
+  # On stop the API finishes the requests it is handling first.
+  stop_grace_period: 30s
+  depends_on:
+    postgres:
+      condition: service_healthy
+    timescaledb:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  # ===========================================================================
+  # Front door: HTTPS, the website's files, and /api to the live API slot
+  # ===========================================================================
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Required}
+      ACME_EMAIL: ${ACME_EMAIL:?Required}
+    volumes:
+      # The folder, not the file: a reload must see the file that replaced the old one.
+      - ../caddy:/etc/caddy:ro
+      - site:/srv/site:ro
+      - /mnt/data/caddy/data:/data
+      - /mnt/data/caddy/config:/config
+
+  # Copies one version of the website into the `site` volume, then exits. Run by deploy.sh.
+  site:
+    image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-site:${SITE_TAG:-unused}
+    profiles: [tools]
+    restart: "no"
+    volumes:
+      - site:/site
+
+  # ===========================================================================
+  # The API, twice. Only one slot normally exists; deploy.sh drives the switch.
+  # ===========================================================================
+  api-blue:
+    <<: *api
+    image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-api:${BLUE_TAG:-unused}
+    profiles: [blue]
+
+  api-green:
+    <<: *api
+    image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-api:${GREEN_TAG:-unused}
+    profiles: [green]
+
+  # Migrations for both databases. One-shot, run by deploy.sh before a new API starts.
+  # They must work with the API version that is still live (add first, remove later).
+  migrate:
+    image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-migrate:${MIGRATE_TAG:-unused}
+    profiles: [tools]
+    restart: "no"
+    environment:
+      APP_DB_URL: postgres://${APP_DB_USERNAME:-atrigrid}:${APP_DB_PASSWORD:?Required}@postgres:5432/${APP_DB_NAME:-atrigrid}
+      TSDB_URL: postgres://${TSDB_USERNAME:-atrigrid}:${TSDB_PASSWORD:?Required}@timescaledb:5432/${TSDB_NAME:-telemetry}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      timescaledb:
+        condition: service_healthy
+
+  # ===========================================================================
+  # Ingestion: one instance, replaced in place
+  # ===========================================================================
+  ingestion:
+    image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-ingestion:${INGESTION_TAG:-unused}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      TSDB_HOST: timescaledb
+      TSDB_PORT: 5432
+      TSDB_USERNAME: ${TSDB_USERNAME:-atrigrid}
+      TSDB_PASSWORD: ${TSDB_PASSWORD:?Required}
+      TSDB_NAME: ${TSDB_NAME:-telemetry}
+      # A fixed client id keeps a persistent session across restarts.
+      MQTT_CLIENT_ID: atrigrid-ingestion
+      MQTT_URL: mqtt://ingestion:${MQTT_INGESTION_PASSWORD:?Required}@mqtt:1883
+      REDIS_URL: redis://:${REDIS_PASSWORD:?Required}@redis:6379
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3001/health >/dev/null || exit 1"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    stop_grace_period: 20s
+    depends_on:
+      timescaledb:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mqtt:
+        condition: service_healthy
+
+  # ===========================================================================
+  # State and LoRaWAN: started once, never restarted by a deploy
+  # ===========================================================================
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${APP_DB_USERNAME:-atrigrid}
+      POSTGRES_PASSWORD: ${APP_DB_PASSWORD:?Required}
+      POSTGRES_DB: ${APP_DB_NAME:-atrigrid}
+    volumes:
+      - /mnt/data/postgres:/var/lib/postgresql
+      # pg_trgm for ChirpStack. Only runs on the very first start.
+      - ../local/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  timescaledb:
+    image: timescale/timescaledb:2.30.2-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${TSDB_USERNAME:-atrigrid}
+      POSTGRES_PASSWORD: ${TSDB_PASSWORD:?Required}
+      POSTGRES_DB: ${TSDB_NAME:-telemetry}
+    volumes:
+      - /mnt/data/timescale:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    command: sh -c 'redis-server --appendonly yes --requirepass "$${REDIS_PASSWORD:?Required}"'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Required}
+    volumes:
+      - /mnt/data/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep -q PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - /mnt/data/mosquitto:/mosquitto/data
+      - ../mqtt/mosquitto.prod.conf:/mosquitto/config/mosquitto.conf:ro
+      - /opt/atrigrid/generated/mqtt/mosquitto.passwd:/mosquitto/config/mosquitto.passwd:ro
+      - ../mqtt/acl:/mosquitto/config/acl:ro
+    environment:
+      MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD:?Required}
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/broker/version' -C 1 -u chirpstack -P \"$${MQTT_CHIRPSTACK_PASSWORD}\" -W 3 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  chirpstack:
+    image: chirpstack/chirpstack:4
+    restart: unless-stopped
+    command: -c /etc/chirpstack
+    environment:
+      APP_DB_USERNAME: ${APP_DB_USERNAME:-atrigrid}
+      APP_DB_NAME: ${APP_DB_NAME:-atrigrid}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Required}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Required}
+      MQTT_CHIRPSTACK_PASSWORD: ${MQTT_CHIRPSTACK_PASSWORD:?Required}
+      CHIRPSTACK_API_SECRET: ${CHIRPSTACK_API_SECRET:?Required}
+    volumes:
+      - ../chirpstack:/etc/chirpstack:ro
+    # The web UI is not public. Reach it through an SSH tunnel:
+    #   ssh -L 8080:127.0.0.1:8080 admin@SERVER, then open http://localhost:8080
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mqtt:
+        condition: service_healthy
+
+  # Receives the gateway's Semtech UDP packets. UDP is unencrypted; moving the
+  # gateway to Basics Station over TLS is issue #52.
+  chirpstack-gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    restart: unless-stopped
+    ports:
+      - "1700:1700/udp"
+    environment:
+      INTEGRATION__MARSHALER: json
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mqtt:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway_bridge
+      INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD: ${MQTT_GATEWAY_BRIDGE_PASSWORD:?Required}
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/command/#"
+    depends_on:
+      mqtt:
+        condition: service_healthy
+
+volumes:
+  # Every version of the website's hashed files, plus the current index.html.
+  site:

@@ -33,7 +33,15 @@ ENV VITE_API_URL=${VITE_API_URL} \
     VITE_MAP_STYLE_DARK=${VITE_MAP_STYLE_DARK}
 RUN pnpm --filter @aq/dashboard build
 
-# --- production: nginx static serving ----------------------------------------
+# --- site: the built files only, for production -------------------------------
+# Not a server. deploy/scripts/deploy.sh runs it once per deploy to copy the files
+# into the volume Caddy serves, so the website never depends on a running container.
+FROM alpine:3.22 AS site
+COPY --from=build /repo/apps/dashboard/dist /dist
+COPY deploy/scripts/publish-site.sh /publish-site.sh
+ENTRYPOINT ["/bin/sh", "/publish-site.sh"]
+
+# --- nginx static serving (optional; production uses the site target) -------
 FROM nginx:alpine AS prod
 RUN apk add --no-cache curl
 COPY apps/dashboard/nginx.conf /etc/nginx/nginx.conf
