@@ -7,20 +7,26 @@
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useLocale } from '../composables/useLocale';
-import balcony960 from '../assets/places/balcony-960.webp';
-import balcony1800 from '../assets/places/balcony-1800.webp';
-import roof960 from '../assets/places/roof-960.webp';
-import roof1800 from '../assets/places/roof-1800.webp';
-import street960 from '../assets/places/street-960.webp';
-import street1800 from '../assets/places/street-1800.webp';
+import { imageQuality } from '../composables/useImageQuality';
 
 const { t, n } = useLocale();
 
+// Each scene at 960, 1800 and 2880 px wide; the browser picks by screen width and
+// pixel density. The 2880 px version is offered only on a good connection.
+const SRC = import.meta.glob<string>('../assets/places/*.webp', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+});
+const WIDTHS = imageQuality() === 'high' ? [960, 1800, 2880] : [960, 1800];
+const url = (id: string, w: number): string => SRC[`../assets/places/${id}-${w}.webp`];
+const srcset = (id: string): string => WIDTHS.map((w) => `${url(id, w)} ${w}w`).join(', ');
+
 /** `focus` keeps the hardware in frame when a tall screen crops the picture. */
 const PLACES = [
-  { id: 'street', small: street960, large: street1800, focus: '53% 45%' },
-  { id: 'roof', small: roof960, large: roof1800, focus: '46% 55%' },
-  { id: 'balcony', small: balcony960, large: balcony1800, focus: '52% 35%' },
+  { id: 'street', focus: '53% 45%' },
+  { id: 'roof', focus: '82% 62%' },
+  { id: 'balcony', focus: '52% 35%' },
 ] as const;
 
 const motion = ref(
@@ -110,8 +116,8 @@ onBeforeUnmount(() => {
         :style="i > 0 ? { clipPath: 'inset(100% 0% 0% 0%)' } : undefined"
       >
         <img
-          :src="p.small"
-          :srcset="`${p.small} 960w, ${p.large} 1800w`"
+          :src="url(p.id, 960)"
+          :srcset="srcset(p.id)"
           sizes="100vw"
           :alt="t(`mission.places.${p.id}.alt`)"
           :loading="i === 0 ? 'eager' : 'lazy'"
@@ -160,7 +166,9 @@ onBeforeUnmount(() => {
   <ul v-else class="shell grid grid-cols-1 gap-6 lg:grid-cols-3">
     <li v-for="p in PLACES" :key="p.id">
       <img
-        :src="p.small"
+        :src="url(p.id, 960)"
+        :srcset="srcset(p.id)"
+        sizes="(min-width: 64rem) 33vw, 100vw"
         :alt="t(`mission.places.${p.id}.alt`)"
         loading="lazy"
         class="aspect-[16/10] w-full rounded-panel object-cover"
