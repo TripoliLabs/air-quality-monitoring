@@ -1,6 +1,6 @@
-# Qalawun white paper
+# Atrigrid white paper
 
-- [`qalawun-white-paper.pdf`](qalawun-white-paper.pdf): the white paper, A4.
+- [`atrigrid-white-paper.pdf`](atrigrid-white-paper.pdf): the white paper, A4.
 - [`../../hardware/shopping-list.pdf`](../../hardware/shopping-list.pdf): what to buy for the first three boxes.
 
 Both follow the dashboard's brand: Readex Pro, deep-sea ink `#0c2231`, teal
@@ -18,10 +18,10 @@ Both follow the dashboard's brand: Readex Pro, deep-sea ink `#0c2231`, teal
 
 ```bash
 python build.py && chrome --headless --no-pdf-header-footer \
-  --print-to-pdf=qalawun-white-paper.pdf whitepaper.html
-python pages.py qalawun-white-paper.pdf   # writes pages.json
+  --print-to-pdf=atrigrid-white-paper.pdf whitepaper.html
+python pages.py atrigrid-white-paper.pdf   # writes pages.json
 python build.py && chrome --headless --no-pdf-header-footer \
-  --print-to-pdf=qalawun-white-paper.pdf whitepaper.html
+  --print-to-pdf=atrigrid-white-paper.pdf whitepaper.html
 python shop.py && chrome --headless --no-pdf-header-footer \
   --print-to-pdf=shopping-list.pdf shopping.html
 ```

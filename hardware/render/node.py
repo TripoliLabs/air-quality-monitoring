@@ -1,4 +1,4 @@
-# Qalawun sensor node: full assembly, collision check, stills and the
+# Atrigrid sensor node: full assembly, collision check, stills and the
 # explode/assemble animation. Blender 4.4, headless, units = millimetres.
 #
 #   blender -b --python node.py -- <cad_dir> <out_dir> <job> [job ...]
@@ -16,7 +16,7 @@ CAD, OUT = ARGS[0], ARGS[1]
 JOBS = ARGS[2:]
 
 # ----------------------------------------------------------------- palette
-# Brand colours from the Qalawun dashboard (apps/dashboard/src/style.css):
+# Brand colours from the Atrigrid dashboard (apps/dashboard/src/style.css):
 # deep-sea ink #0c2231, brand teal #0a6788, sea-haze page #eef4f8.
 def hexc(h):
     h = h.lstrip('#')

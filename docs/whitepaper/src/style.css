@@ -1,7 +1,7 @@
 @font-face{font-family:Readex;src:url(ReadexPro.ttf);font-weight:160 700}
 :root{--bg:#eef4f8;--surface:#fff;--sunken:#e3ecf2;--ink:#0c2231;--ink2:#3d5566;--ink3:#526b7a;--line:#d3dee6;--brand:#0a6788;--brand2:#63c7e3;--night:#07161f}
 @page{size:A4;margin:22mm 20mm 20mm 20mm;
-  @top-left{content:"Qalawun · White paper";font-family:Readex;font-size:7.5pt;color:#526b7a;font-weight:400}
+  @top-left{content:"Atrigrid · White paper";font-family:Readex;font-size:7.5pt;color:#526b7a;font-weight:400}
   @top-right{content:"Version 1.0 · November 2026";font-family:Readex;font-size:7.5pt;color:#526b7a}
   @bottom-right{content:counter(page);font-family:Readex;font-size:8pt;color:#0a6788;font-weight:560}
   @bottom-left{content:"TripoliLabs · github.com/TripoliLabs/air-quality-monitoring";font-family:Readex;font-size:7.5pt;color:#526b7a}}

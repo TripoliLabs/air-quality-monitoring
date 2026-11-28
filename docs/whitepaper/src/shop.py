@@ -1,4 +1,4 @@
-"""Qalawun shopping list: A4 landscape, same brand as the white paper."""
+"""Atrigrid shopping list: A4 landscape, same brand as the white paper."""
 import json
 
 META = json.load(open('img/meta.json'))
@@ -90,7 +90,7 @@ ul.have li:before{content:"";position:absolute;left:1px;top:7px;width:7px;height
 h3{font-size:14px;font-weight:560;margin:4px 0 8px}
 '''
 
-p1 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>Shopping list</h1><span>Qalawun sensor boxes · first build of three, plus the gateway</span></div></div>
+p1 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>Shopping list</h1><span>Atrigrid sensor boxes · first build of three, plus the gateway</span></div></div>
 <div class="sum">UK order paid: <b>£40.30</b> · Germany: <b>about €12</b> · Lebanon: prices to find<br>28 November 2026</div></div>
 <div class="cols"><div>
 <h2>Ordered in the UK</h2><div class="sn">The Pi Hut. Paid, on its way. Prices include UK VAT.</div>{uk}
@@ -100,9 +100,9 @@ p1 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>S
 <h2>Buy in Lebanon</h2><div class="sn">Common parts. No perfboard: the sensors wire straight to the T-Beam.</div>{lb}
 <h2>Already have, don’t buy</h2><div class="sn">From the February invoices, and the October bench test.</div><ul class="have">{hv}</ul>
 </div></div>
-<div class="ft"><span>Qalawun · TripoliLabs</span><span><sup>n</sup> = source on page 2</span><span>1 / 2</span></div></section>'''
+<div class="ft"><span>Atrigrid · TripoliLabs</span><span><sup>n</sup> = source on page 2</span><span>1 / 2</span></div></section>'''
 
-p2 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>Sources and checks</h1><span>Qalawun shopping list</span></div></div></div>
+p2 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>Sources and checks</h1><span>Atrigrid shopping list</span></div></div></div>
 <div class="cols"><div><h3>Sources</h3><ol class="src">{sl}</ol></div>
 <div><h3>Before paying</h3><ul class="have">
 <li>Cells: check the label and weight. A real 3,000 mAh 18650 weighs about 45 to 50 g; a light one is a fake.</li>
@@ -110,7 +110,7 @@ p2 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>S
 <li>Adapters: the sensor’s plug is 1.27 mm, two rows of five. Check the photo of any other adapter.</li>
 <li>JST plugs: get the XH type (2.5 mm pitch) with crimped leads, so no crimp tool is needed.</li></ul>
 <h3 style="margin-top:16px">Images</h3><p style="color:#3d5566">All pictures are renders of our own 3D model, not product photos. The T-Beam and the MiniBoost come from their makers’ CAD models.</p></div></div>
-<div class="ft"><span>Qalawun · TripoliLabs</span><span></span><span>2 / 2</span></div></section>'''
+<div class="ft"><span>Atrigrid · TripoliLabs</span><span></span><span>2 / 2</span></div></section>'''
 
-open('shopping.html', 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><title>Qalawun shopping list</title><style>{css}</style></head><body>{p1}{p2}</body></html>')
+open('shopping.html', 'w').write(f'<!doctype html><html><head><meta charset="utf-8"><title>Atrigrid shopping list</title><style>{css}</style></head><body>{p1}{p2}</body></html>')
 print('ok')

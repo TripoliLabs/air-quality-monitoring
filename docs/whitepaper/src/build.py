@@ -1,4 +1,4 @@
-"""Qalawun white paper: A4, flowing HTML printed to PDF by headless Chrome.
+"""Atrigrid white paper: A4, flowing HTML printed to PDF by headless Chrome.
 
 Brand follows the dashboard (apps/dashboard/src/style.css): Readex Pro, deep-sea
 ink #0c2231, teal #0a6788, sea-haze #eef4f8, lines #d3dee6.
@@ -230,13 +230,11 @@ bars, tot = energy_bars()
 
 # ------------------------------------------------------------------ content
 cover = f'''<section class="cover">
-<div class="cv-top">{MARK}<span>Qalawun</span><span class="ar">قلاوون</span></div>
+<div class="cv-top">{MARK}<span>Atrigrid</span><span class="ar">أتريغريد</span></div>
 
-<path d="M0 30 H330 a28 28 0 1 0 -28 -28"/><path d="M0 80 H470"/><path d="M0 130 H230 a24 24 0 1 1 -24 24"/></g>
-<circle cx="400" cy="130" r="8" fill="#63c7e3"/></svg></div>
-<h1>Clean-air data for Tripoli, street by street</h1>
-<p class="cv-sub">An open network of solar-powered LoRaWAN sensors that measures fine dust, temperature and humidity,
-and publishes every reading as it arrives.</p>
+<h1>A sensing grid for Tripoli, starting with its air</h1>
+<p class="cv-sub">Atrigrid is an open network of solar-powered LoRaWAN sensors across the city. Its first network,
+Atrigrid Air, measures fine dust, temperature and humidity and publishes every reading as it arrives.</p>
 <div class="cv-art">{img('node_pole', 360)}</div>
 <div class="cv-meta"><b>White paper</b> · Version 1.0 · {DATE}<br>TripoliLabs · Open source, AGPL-3.0</div>
 </section>'''
@@ -250,9 +248,11 @@ TOC = ''.join(f'<li><span>{c}</span><i>{PAGES.get(c, "")}</i></li>' for c in CHA
 summary = f'''<section class="sec">
 <div class="abstract"><h2 class="nonum">Summary</h2>
 <p>Tripoli has almost no public air-quality monitoring. Diesel generators run for much of the day, traffic is dense,
-and nobody can say how clean the air is on a given street at a given hour. <b>Qalawun</b> is TripoliLabs' answer: small,
-cheap sensor boxes on poles around the city that measure fine dust (PM2.5 and PM10), temperature and humidity every
-five minutes, and a public website that shows the result, live, in Arabic and English.</p>
+and nobody can say how clean the air is on a given street at a given hour. <b>Atrigrid</b> is TripoliLabs' answer: a
+city-wide grid of small, cheap sensors and the open platform behind them. Its first network, <b>Atrigrid Air</b>, puts
+sensor boxes on poles around the city that measure fine dust (PM2.5 and PM10), temperature and humidity every five
+minutes, and a public website shows the result, live, in Arabic and English. Water and power sensors will join the same
+grid later.</p>
 <p>The boxes need neither mains power nor Wi-Fi. Each runs on a 2 W solar panel and one lithium cell, and sends its
 13-byte reading by LoRaWAN radio to a gateway on a rooftop several kilometres away. The gateway forwards it over 4G to
 a self-hosted server, which checks it, stores it and pushes it to every open page within seconds.</p>
@@ -430,7 +430,7 @@ s7 = f'''<section class="sec">
 <p>Readings are turned into one number from 0 to 500 with the US EPA method: an index is worked out for PM2.5 and for
 PM10, and the higher of the two is the box's AQI.{ref(13)} The dashboard shows the six EPA categories in their standard colours,
 with plain-language advice in Arabic and English.</p>
-{fig(img('dash_live', 640, 'border:1px solid #d3dee6;border-radius:8px'), 'The Qalawun dashboard, live view. Shown here on simulated data from our network simulator.', True)}
+{fig(img('dash_live', 640, 'border:1px solid #d3dee6;border-radius:8px'), 'The Atrigrid Air dashboard, live view. Shown here on simulated data from our network simulator.', True)}
 </section>'''
 
 s8 = f'''<section class="sec brk">
@@ -456,6 +456,8 @@ and the sensor is the cheapest part to replace.</li></ul>
 <div><span class="tag now">Next</span><b>Three boxes</b><p>Wired by hand, in printed boxes, in three neighbourhoods. Run for months on sun alone.</p></div>
 <div><span class="tag">Later</span><b>25 to 50 boxes</b><p>Our own PCB, a few more gateways, a public API.</p></div>
 <div><span class="tag">Later</span><b>100+ boxes</b><p>OpenAQ integration and partnerships with universities.</p></div></div>
+<p>Air is the first network on the grid, not the last. The same radio, gateways and platform will carry other sensors:
+water tank levels and supply hours, power outages and generator use, and later anything a small sensor can measure.</p>
 {fig(f'<div class="map" style="width:78%;margin:0 auto"><img src="img/map_brand.png"><svg viewBox="0 0 {MAP["size"][0]} {MAP["size"][1]}">' + ''.join(f'<circle cx="{x:.0f}" cy="{y:.0f}" r="14" fill="#0a6788" stroke="#fff" stroke-width="4"/><text x="{x + (-20 if n.startswith(("El Mina", "Zahrieh")) else 20):.0f}" y="{y + 7:.0f}" text-anchor="{"end" if n.startswith(("El Mina", "Zahrieh")) else "start"}" class="mp">{n}</text>' for n, x, y in MAP['pts']) + f'<circle cx="640" cy="690" r="{3 * MAP["km_px"]:.0f}" fill="none" stroke="#0c2231" stroke-width="3" stroke-dasharray="14 10"/><rect x="630" y="680" width="20" height="20" fill="#0c2231"/><rect x="60" y="1220" width="{MAP["km_px"]:.0f}" height="10" fill="#0c2231"/><text x="60" y="1205" class="mp">1 km</text></svg></div>', 'Example sites from our simulator, and a 3 km ring around one possible gateway roof. Real sites are still to be chosen, with the owners’ permission. Map data © OpenStreetMap contributors.' + ref(14), True)}
 </section>'''
 
@@ -488,8 +490,8 @@ s10 = f'''<section class="sec">
 <p>Firmware, server, dashboard and hardware designs are public under the AGPL-3.0 licence, so anyone can audit the
 numbers, run their own copy or build a box. Every reading is published as it arrives and can be downloaded or read from
 the API. The project collects no personal data: the boxes measure air, and the website needs no account.</p>
-<p>Qalawun is named after the Mamluk sultan who took Tripoli in 1289, under whom the city was rebuilt where it stands
-today. The project is run by TripoliLabs volunteers. You can host a box on your building, improve the code or use the data:
+<p>The name joins <b>Atri</b>, Tripoli's Phoenician name (written ʾ-t-r; many sources read it Athar), to <b>grid</b>:
+points across the city, each one sensing, all of them connected. The project is run by TripoliLabs volunteers. You can host a box on your building, improve the code or use the data:
 <b>github.com/TripoliLabs/air-quality-monitoring</b>.</p>
 <h2 class="nonum">References</h2>
 <ol class="refs">
@@ -514,7 +516,7 @@ from November 2026. Power figures are estimates from datasheets until measured.<
 </section>'''
 
 css = open('style.css').read()
-html = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Qalawun white paper</title>
+html = f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Atrigrid white paper</title>
 <style>{css}</style></head><body>{cover}{summary}{s1}{s3}{s4}{s5}{s6}{s7}{s8}{s9}{s10}</body></html>'''
 open('whitepaper.html', 'w').write(html)
 print('ok', FIG[0], 'figures')
