@@ -48,15 +48,20 @@ blender -b --python node.py -- cad out hq_node hq_gw       # 60-frame explode se
 blender -b --python scenes.py -- cad out node.py street roof balcony   # placement scenes
 ```
 
-`hq_node` and `hq_gw` replace `scrub` and `gw_scrub` for the website: convert the
-frames to WebP (node 1000 px, gateway 750 × 1000, quality 80) and copy them with
-`labels.json` to `apps/dashboard/src/assets/node/` and `.../gateway/`.
+`hq_node` (1600 px) and `hq_gw` (1200 × 1600 px) replace `scrub` and `gw_scrub`
+for the website. Encode two WebP sets: full size (quality 86) into `.../hi/` and
+half size (quality 80) into `.../lo/`, under `apps/dashboard/src/assets/node/` and
+`.../gateway/`, and copy `labels.json` beside them. The site loads `hi` only on sharp
+screens with a good connection.
 
 `scenes.py` loads `node.py` and places the hardware in Tripoli settings under a
-physical sky: a sensor on a street lamp post, the gateway on a rooftop among
-water tanks with the sea behind, and a sensor on a balcony post. Add `--preview`
-for quick half-size drafts. Encode each scene at 960 and 1800 px wide (WebP,
-quality 82) into `apps/dashboard/src/assets/places/`.
+physical sky: a sensor on a street lamp post under generator cables, the gateway
+clamped to a roof's parapet above a busy street, and a sensor on a balcony post
+among plants and washing. Add `--preview`
+for quick drafts. Scenes render at 2880 × 1800 with 512 samples; encode each at
+2880, 1800 and 960 px wide (WebP, quality 90, 90 and 85) into
+`apps/dashboard/src/assets/places/`. The 2880 px version is offered only on a good
+connection.
 
 `check` prints `COLLISIONS []` when nothing intersects. Intended contacts (a wire
 ending in its plug, the lid on the walls, the gland through its hole) are listed

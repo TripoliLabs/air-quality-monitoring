@@ -262,11 +262,21 @@ def build(shots_pole=True):
     box('upper', (BW, T, h), (0, BD / 2 - T / 2, TOPF + h / 2), 'shell')
     box('upper', (T, BD - 2 * T, h), (-BW / 2 + T / 2, 0, TOPF + h / 2), 'shell')
     right = box('upper', (T, BD - 2 * T, h), (BW / 2 - T / 2, 0, TOPF + h / 2), 'shell')
-    # brand badge on the front: a teal tile with the three air lines of the mark
+    # brand badge on the front: the Atrigrid mark, a grid of points with three linked
+    # into a triangle (the 32-unit mark scaled to a 24 mm tile)
     bxb, bzb = -BW / 2 + 19, TOPF + (UH1 - TOPF) / 2
     box('upper', (24, 1.0, 24), (bxb, -BD / 2 - 0.5, bzb), 'teal', bevel=0.4)
-    for dz, w_ in ((5, 12), (0, 15), (-5, 9)):
-        box('upper', (w_, 0.4, 1.8), (bxb - 1.5 + (w_ - 15) / 2, -BD / 2 - 1.2, bzb + dz), 'white')
+    fy = -BD / 2 - 1.15
+    mk = lambda x, y: (bxb + (x - 16) * 0.75, fy, bzb - (y - 16) * 0.75)
+    nodes = [(9, 23), (16, 9), (23, 23)]
+    for gx_ in (9, 16, 23):
+        for gy_ in (9, 16, 23):
+            if (gx_, gy_) not in nodes:
+                cyl('upper', 0.95, 0.3, mk(gx_, gy_), 'teal_l', rot=(math.radians(90), 0, 0), verts=16)
+    for k in range(3):
+        strut('upper', mk(*nodes[k]), mk(*nodes[(k + 1) % 3]), 1.4, 'white')
+    for n_ in nodes:
+        cyl('upper', 2.2, 0.5, mk(*n_), 'white', rot=(math.radians(90), 0, 0), verts=32)
     TB['badge'] = Vector((bxb, -BD / 2 - 1, bzb))
     # back plate with two pole brackets (printed with the shell)
     box('upper', (60, 6, UH1 - 6), (0, BD / 2 + 3, (UH1 - 6) / 2 + 3), 'shell_d')
@@ -1114,7 +1124,7 @@ def lowest_z(groups=None):
 
 def hq_sequence(build_fn, out_dir, prefix, pts, frames, res, cam_fn, hide_wires_when_open=True, light=1.0, height=1.0):
     build_fn()
-    floor = setup_cycles(res, samples=80, floor_z=0, light=light, height=height)
+    floor = setup_cycles(res, samples=128, floor_z=0, light=light, height=height)
     sc = bpy.context.scene
     rig = bpy.data.objects.new('rig', None)
     sc.collection.objects.link(rig)
@@ -1143,7 +1153,7 @@ def hq_sequence(build_fn, out_dir, prefix, pts, frames, res, cam_fn, hide_wires_
     print('HQ', out_dir, frames)
 
 
-def job_hq_node(frames=60, res=(1100, 1100), only=None):
+def job_hq_node(frames=60, res=(1600, 1600), only=None):
     def cam_fn(rig, cam, x):
         rig.location = (0, 0, 92 + 58 * x)
         rig.rotation_euler = (0, 0, math.radians(-10 + 20 * x))
@@ -1159,7 +1169,7 @@ def job_hq_node(frames=60, res=(1100, 1100), only=None):
     hq_sequence(b, 'hq_node', 'f', pts, frames if only is None else only, res, cam_fn)
 
 
-def job_hq_gateway(frames=60, res=(840, 1120), only=None):
+def job_hq_gateway(frames=60, res=(1200, 1600), only=None):
     def cam_fn(rig, cam, x):
         rig.location = (0, 0, 300 + 30 * x)
         rig.rotation_euler = (0, 0, math.radians(-12 + 24 * x))
