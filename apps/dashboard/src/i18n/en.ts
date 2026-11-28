@@ -1,12 +1,17 @@
 /** English. Keys and structure are mirrored exactly in ar.ts. */
 export default {
   app: {
-    name: 'Qalawun',
-    fullName: 'Qalawun — Tripoli air quality',
+    name: 'Atrigrid',
+    fullName: 'Atrigrid — a sensing grid for Tripoli',
     skipToContent: 'Skip to content',
   },
   nav: {
     home: 'Home',
+    mission: 'Mission',
+    air: 'Air',
+    airFull: 'Atrigrid Air',
+    how: 'How it works',
+    roadmap: 'Roadmap',
     live: 'Live',
     trends: 'Trends',
     network: 'Network',
@@ -192,11 +197,11 @@ export default {
     coverage: '{count} neighborhood covered | {count} neighborhoods covered',
   },
   about: {
-    title: 'About Qalawun',
+    title: 'About Atrigrid Air',
     lede: 'An open network of solar-powered sensors that measures the air in Tripoli, Lebanon, and publishes every reading as it arrives.',
     whyTitle: 'Why it exists',
     why1: 'Tripoli has almost no public air monitoring. Diesel generators run for most of the day, traffic is dense, and nobody can say how bad the air is on a given street at a given hour.',
-    why2: 'Qalawun fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
+    why2: 'Atrigrid Air fills that gap with cheap, open hardware and publishes the result for everyone: residents deciding whether to open a window, doctors, schools, journalists and researchers.',
     scaleTitle: 'Reading the scale',
     scaleIntro:
       'The air quality index (AQI) turns particle measurements into one number from 0 to 500, using the US EPA scale. Lower is cleaner.',
@@ -303,8 +308,8 @@ export default {
       parts: {
         antenna: 'Fibreglass antenna',
         leds: 'Status lights',
-        body: 'Radio, 4G and Wi-Fi inside',
-        cables: 'Ethernet with power',
+        body: 'Radio, 4G, Wi-Fi',
+        cables: 'PoE Ethernet',
         mount: 'Pole mount',
       },
       specs: {
@@ -321,9 +326,10 @@ export default {
     contributeBody:
       'The project is run by TripoliLabs volunteers. Host a sensor, improve the code, or use the data.',
     github: 'Source code on GitHub',
-    nameTitle: 'The name',
-    nameBody:
-      'Qalawun was the Mamluk sultan who took Tripoli in 1289 and under whom the city was rebuilt where it stands today.',
+    platformTitle: 'Part of Atrigrid',
+    platformBody:
+      'Air is the first network on Atrigrid, a sensing grid for Tripoli that will carry water and power data next.',
+    platformLink: 'Read the mission',
   },
   data: {
     title: 'Data and API',
@@ -357,11 +363,94 @@ export default {
       'Connect with Socket.IO and listen for the {event} event. Each message is one reading, sent as soon as it is stored.',
     licenseTitle: 'Using the data',
     licenseBody:
-      'The data is free to use. Please credit “Qalawun, TripoliLabs” and remember these are low-cost sensors.',
+      'The data is free to use. Please credit “Atrigrid, TripoliLabs” and remember these are low-cost sensors.',
+  },
+  mission: {
+    kicker: 'Atrigrid · Tripoli, Lebanon',
+    heroTitle: 'A sensing grid for Tripoli.',
+    heroLede:
+      'Small solar-powered sensors across the city send what they measure by long-range radio to one open platform. We start with the air. Water, power and more will follow on the same grid.',
+    ctaAir: 'See the air now',
+    ctaHow: 'How the grid works',
+    mapLabel: 'Tripoli drawn as a grid of points, with the first sensor sites linked to a gateway',
+    mapSensor: 'Sensor',
+    mapGateway: 'Gateway',
+    mapNote: 'Example sites',
+    nameTitle: 'Atri + grid',
+    nameLede: 'The name joins the oldest name of the city to what we are building in it.',
+    atriLetters: 'aleph · taw · resh, read right to left',
+    atriTitle: 'Atri',
+    atriBody:
+      'Before the Greeks called the city Tripolis, “three cities”, the Phoenicians wrote its name with three letters. Many sources read it Athar; recent scholarship reads it Atri.',
+    gridSub: 'points across the city, connected',
+    gridTitle: 'Grid',
+    gridBody:
+      'A grid of points across Tripoli, each one sensing, all of them connected. Like the power grid, it is infrastructure: built once, and used for many things.',
+    whyTitle: 'Why we are building it',
+    whyBody:
+      'Tripoli runs on generators for much of the day, and nobody can say how clean its air is, how steady its power is, or when its water comes. Atrigrid gives the city those numbers, in the open, so residents, doctors, journalists and the municipality all see the same facts.',
+    principles: {
+      open: {
+        title: 'Open from end to end',
+        body: 'Hardware designs, firmware, server and data are public under AGPL-3.0. Anyone can check the numbers or build a sensor.',
+      },
+      outages: {
+        title: 'Built for power cuts',
+        body: 'Every sensor runs on its own panel and battery. Only the gateways need a connection, and they fall back to 4G.',
+      },
+      city: {
+        title: 'The city’s own',
+        body: 'Run by TripoliLabs volunteers, on our own servers, in Arabic and English.',
+      },
+    },
+    howTitle: 'How the grid is built',
+    howLede: 'Three layers, the same for every kind of sensor that joins.',
+    layers: {
+      sensors: {
+        title: 'Sensors',
+        body: 'Small boxes on poles and rooftops: an ESP32 board and its sensors, on a solar panel and one battery cell.',
+      },
+      gateways: {
+        title: 'Gateways',
+        body: 'Rooftop gateways hear every sensor within a few kilometres over LoRaWAN radio, and pass the readings on over 4G or Ethernet.',
+      },
+      platform: {
+        title: 'Platform',
+        body: 'Our server checks, stores and publishes every reading: live maps, history, and an open API.',
+      },
+    },
+    roadmapTitle: 'Air first, then the rest of the city',
+    roadmapLede:
+      'Every new kind of sensor joins the same grid: the same radio, the same gateways, the same open platform.',
+    roadmap: {
+      air: {
+        tag: 'Live',
+        title: 'Air',
+        body: 'Fine dust, temperature and humidity, street by street.',
+      },
+      water: {
+        tag: 'Next',
+        title: 'Water',
+        body: 'Tank levels and supply hours, so neighbourhoods know when water comes and where it is lost.',
+      },
+      power: {
+        tag: 'Planned',
+        title: 'Power',
+        body: 'Outage hours and generator use, measured instead of guessed.',
+      },
+      more: {
+        tag: 'Exploring',
+        title: 'And more',
+        body: 'Noise, heat, flooding: anything a small sensor can measure.',
+      },
+    },
+    openAir: 'Open Atrigrid Air',
+    joinTitle: 'Build the grid with us',
+    joinBody: 'Host a sensor on your building, help with the code, or use the data.',
   },
   home: {
     title: 'They call Tripoli al‑Fayhaa, after the scent of its air.',
-    lede: 'Qalawun is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
+    lede: 'Atrigrid Air is an open network of solar-powered sensors that shows what the city is breathing today, street by street, as it happens.',
     openLive: 'Open the live map',
     learn: 'How it works',
     nowLabel: 'Right now in Tripoli',
@@ -374,7 +463,7 @@ export default {
       'Fine and coarse particles, temperature and humidity, from every sensor, with the history behind each one.',
   },
   footer: {
-    tagline: 'Open air-quality monitoring for Tripoli, Lebanon.',
+    tagline: 'A sensing grid for Tripoli, Lebanon. Air first; water and power next.',
     license: 'Open source under AGPL-3.0',
     by: 'A TripoliLabs project',
     source: 'Source code',

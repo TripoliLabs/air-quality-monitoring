@@ -9,7 +9,7 @@
  * screen away, frames load coarse-to-fine (every 8th first), and drawing only
  * happens on scroll. With "reduce motion" it is shown open, without scrubbing.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useLocale } from '../composables/useLocale';
 
 const props = withDefaults(
@@ -31,7 +31,7 @@ const props = withDefaults(
   { aspect: 1 },
 );
 
-const { t } = useLocale();
+const { t, locale } = useLocale();
 
 const LAST = props.frames.length - 1;
 const PARTS = Object.keys(props.sides);
@@ -153,6 +153,36 @@ onBeforeUnmount(() => {
 });
 
 const GAP = 0.075;
+/** Labels sit this far in from the picture's edge, as a fraction of its width. */
+const INSET = 0.02;
+
+/** The picture's width and each label's width, in px, so labels stay inside it. */
+const frameEl = ref<HTMLElement | null>(null);
+const labelEls = ref<Record<string, HTMLElement>>({});
+const boxW = ref(1);
+const labelW = ref<Record<string, number>>({});
+let resize: ResizeObserver | null = null;
+
+function measureLabels(): void {
+  if (frameEl.value) boxW.value = Math.max(1, frameEl.value.clientWidth);
+  const out: Record<string, number> = {};
+  for (const [part, el] of Object.entries(labelEls.value)) out[part] = el.offsetWidth;
+  labelW.value = out;
+}
+
+/** Where a label's leader line meets it, as a fraction of the picture's width. */
+function labelEdge(part: string, side: 'l' | 'r'): number {
+  const reach = INSET + ((labelW.value[part] ?? 0) + 4) / boxW.value;
+  return side === 'l' ? reach : 1 - reach;
+}
+
+onMounted(() => {
+  resize = new ResizeObserver(measureLabels);
+  if (frameEl.value) resize.observe(frameEl.value);
+  void nextTick(measureLabels);
+});
+onBeforeUnmount(() => resize?.disconnect());
+watch(locale, () => void nextTick(measureLabels));
 
 /** Label positions: each column keeps the parts' order, pushed apart so none overlap. */
 const placed = computed(() => {
@@ -182,17 +212,18 @@ const placed = computed(() => {
 </script>
 
 <template>
-  <div ref="root" :class="reduced ? '' : 'h-[260vh]'">
+  <div ref="root" :class="reduced ? '' : 'h-[260svh]'">
     <div
-      class="grid items-center gap-x-12 gap-y-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
+      class="grid items-center gap-x-8 gap-y-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-x-12 landscape:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]"
       :class="
         reduced
           ? ''
-          : 'sticky top-14 h-[calc(100dvh-7.5rem)] content-center sm:top-16 sm:h-[calc(100dvh-4rem)]'
+          : 'sticky top-14 h-[calc(100svh-3.5rem)] content-center sm:top-16 sm:h-[calc(100svh-4rem)]'
       "
     >
       <div
-        class="relative mx-auto w-full max-w-[min(36rem,calc(52dvh*var(--aspect)))] rounded-sky bg-sunken lg:max-w-[min(36rem,calc(74dvh*var(--aspect)))]"
+        ref="frameEl"
+        class="relative mx-auto w-full max-w-[min(36rem,calc(52svh*var(--aspect)))] rounded-sky bg-sunken lg:max-w-[min(36rem,calc(74svh*var(--aspect)))] 2xl:max-w-[min(42rem,calc(74svh*var(--aspect)))] landscape:max-w-[min(36rem,calc((100svh-6rem)*var(--aspect)))]"
         :style="{ aspectRatio: String(aspect), '--aspect': String(aspect) }"
         role="img"
         :aria-label="t(`${messages}.label`)"
@@ -208,7 +239,7 @@ const placed = computed(() => {
             <polyline
               v-for="p in placed"
               :key="p.part"
-              :points="`${p.ax * 100},${p.ay * 100} ${p.side === 'l' ? 27 : 73},${p.y * 100} ${p.side === 'l' ? 23 : 77},${p.y * 100}`"
+              :points="`${p.ax * 100},${p.ay * 100} ${(labelEdge(p.part, p.side) + (p.side === 'l' ? 0.035 : -0.035)) * 100},${p.y * 100} ${labelEdge(p.part, p.side) * 100},${p.y * 100}`"
               fill="none"
               class="stroke-brand"
               stroke-width="1.5"
@@ -224,9 +255,13 @@ const placed = computed(() => {
           <span
             v-for="p in placed"
             :key="`${p.part}-label`"
+            :ref="(el) => el && (labelEls[p.part] = el as HTMLElement)"
+            dir="auto"
             class="absolute -translate-y-1/2 rounded-full border bg-surface/95 px-2 py-0.5 text-[0.6875rem] font-medium whitespace-nowrap text-ink shadow-sm sm:text-xs"
-            :class="p.side === 'l' ? '-translate-x-full' : ''"
-            :style="{ left: p.side === 'l' ? '23%' : '77%', top: `${p.y * 100}%` }"
+            :style="{
+              [p.side === 'l' ? 'left' : 'right']: `${INSET * 100}%`,
+              top: `${p.y * 100}%`,
+            }"
             >{{ t(`${messages}.parts.${p.part}`) }}</span
           >
         </div>

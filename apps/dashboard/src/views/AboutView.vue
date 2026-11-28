@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import AppIcon from '../components/AppIcon.vue';
-import GatewayScroll from '../components/GatewayScroll.vue';
-import NodeScroll from '../components/NodeScroll.vue';
 import PageHeader from '../components/PageHeader.vue';
 import { useAqi } from '../composables/useAqi';
 import { useLocale } from '../composables/useLocale';
@@ -10,13 +8,10 @@ import { AQI_CATEGORIES } from '../lib/aqi';
 const { t, n } = useLocale();
 const aqi = useAqi();
 const REPO = 'https://github.com/TripoliLabs/air-quality-monitoring';
-const WHITEPAPER = `${REPO}/blob/main/docs/whitepaper/qalawun-white-paper.pdf`;
 
 const steps = ['measure', 'send', 'process', 'show'] as const;
 const built = ['solar', 'radio', 'open'] as const;
 const measures = ['pm25', 'pm10', 'temperature', 'humidity'] as const;
-const hardware = ['board', 'particles', 'climate', 'power', 'carrier'] as const;
-const gatewaySpecs = ['size', 'radio', 'backhaul'] as const;
 </script>
 
 <template>
@@ -101,36 +96,6 @@ const gatewaySpecs = ['size', 'radio', 'backhaul'] as const;
       </div>
     </section>
 
-    <section id="node" aria-labelledby="hardware-title" class="border-t pt-10">
-      <NodeScroll />
-      <div class="mt-10 grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-2">
-        <p class="max-w-prose">{{ t('about.hardwareIntro') }}</p>
-        <div>
-          <ul class="divide-y divide-line">
-            <li v-for="part in hardware" :key="part" class="py-3 text-[0.9375rem]">
-              {{ t(`about.hardware.${part}`) }}
-            </li>
-          </ul>
-          <a :href="WHITEPAPER" target="_blank" rel="noopener" class="btn btn-quiet mt-4">
-            {{ t('about.whitepaper') }}
-            <AppIcon name="external" />
-          </a>
-        </div>
-      </div>
-    </section>
-
-    <section id="gateway" aria-labelledby="gateway-title" class="border-t pt-10">
-      <GatewayScroll />
-      <div class="mt-10 grid grid-cols-1 gap-x-12 gap-y-6 lg:grid-cols-2">
-        <p class="max-w-prose">{{ t('about.gateway.intro') }}</p>
-        <ul class="divide-y divide-line">
-          <li v-for="spec in gatewaySpecs" :key="spec" class="py-3 text-[0.9375rem]">
-            {{ t(`about.gateway.specs.${spec}`) }}
-          </li>
-        </ul>
-      </div>
-    </section>
-
     <div class="grid grid-cols-1 gap-x-12 gap-y-10 border-t pt-10 lg:grid-cols-2">
       <section aria-labelledby="limits-title">
         <h2 id="limits-title" class="text-2xl">{{ t('about.limitsTitle') }}</h2>
@@ -149,8 +114,11 @@ const gatewaySpecs = ['size', 'radio', 'backhaul'] as const;
             t('data.title')
           }}</RouterLink>
         </div>
-        <h3 class="mt-8 text-lg">{{ t('about.nameTitle') }}</h3>
-        <p class="mt-1.5 max-w-prose text-[0.9375rem] text-ink-2">{{ t('about.nameBody') }}</p>
+        <h3 class="mt-8 text-lg">{{ t('about.platformTitle') }}</h3>
+        <p class="mt-1.5 max-w-prose text-[0.9375rem] text-ink-2">
+          {{ t('about.platformBody') }}
+          <RouterLink :to="{ name: 'home' }" class="link">{{ t('about.platformLink') }}</RouterLink>
+        </p>
       </section>
     </div>
   </div>
