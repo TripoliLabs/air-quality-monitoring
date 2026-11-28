@@ -1,10 +1,19 @@
 <script setup lang="ts">
 /**
- * The mark: three lines of moving air with one particle carried on them.
- * The air always drifts the same way on screen (from the sea, inland), so the
- * mark is not mirrored in Arabic.
+ * The Atrigrid mark: a grid of points, three of them linked into a triangle.
+ * The triangle is the "A" of Atri, the three cities of Tri-polis, and the three
+ * gateways that together cover the city. Symmetric, so it needs no mirroring
+ * in Arabic.
  */
 defineProps<{ size?: number }>();
+
+const STEP = [9, 16, 23];
+const NODES = [
+  [9, 23],
+  [16, 9],
+  [23, 23],
+];
+const isNode = (x: number, y: number): boolean => NODES.some(([a, b]) => a === x && b === y);
 </script>
 
 <template>
@@ -17,11 +26,14 @@ defineProps<{ size?: number }>();
     class="shrink-0"
   >
     <rect width="32" height="32" rx="9" class="fill-brand" />
-    <g class="stroke-on-brand" stroke-width="2.2" stroke-linecap="round">
-      <path d="M7 11.5h11.5a3 3 0 1 0-3-3" />
-      <path d="M7 16.5h17" />
-      <path d="M7 21.5h8.5a2.6 2.6 0 1 1-2.6 2.6" />
+    <g class="fill-on-brand" opacity="0.42">
+      <template v-for="y in STEP" :key="y">
+        <circle v-for="x in STEP.filter((x) => !isNode(x, y))" :key="x" :cx="x" :cy="y" r="1.25" />
+      </template>
     </g>
-    <circle cx="23.5" cy="21.5" r="1.7" class="fill-on-brand" />
+    <path d="M9 23 16 9l7 14Z" class="stroke-on-brand" stroke-width="2" stroke-linejoin="round" />
+    <g class="fill-on-brand">
+      <circle v-for="([x, y], i) in NODES" :key="i" :cx="x" :cy="y" r="2.9" />
+    </g>
   </svg>
 </template>
