@@ -3,8 +3,12 @@ import json
 
 META = json.load(open('img/meta.json'))
 MARK = ('<svg viewBox="0 0 32 32" class="mark"><rect width="32" height="32" rx="9" fill="#0a6788"/>'
-        '<g stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"><path d="M7 11.5h11.5a3 3 0 1 0-3-3"/>'
-        '<path d="M7 16.5h17"/><path d="M7 21.5h8.5a2.6 2.6 0 1 1-2.6 2.6"/></g><circle cx="23.5" cy="21.5" r="1.7" fill="#fff"/></svg>')
+        '<g fill="#fff" opacity="0.42"><circle cx="9" cy="9" r="1.25"/><circle cx="23" cy="9" r="1.25"/>'
+        '<circle cx="9" cy="16" r="1.25"/><circle cx="16" cy="16" r="1.25"/><circle cx="23" cy="16" r="1.25"/>'
+        '<circle cx="16" cy="23" r="1.25"/></g>'
+        '<path d="M9 23 16 9l7 14Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>'
+        '<g fill="#fff"><circle cx="9" cy="23" r="2.9"/><circle cx="16" cy="9" r="2.9"/>'
+        '<circle cx="23" cy="23" r="2.9"/></g></svg>')
 
 
 def im(name):
