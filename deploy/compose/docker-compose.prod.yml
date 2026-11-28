@@ -40,6 +40,10 @@ x-api: &api
     REDIS_URL: redis://:${REDIS_PASSWORD:?Required}@redis:6379
     ADMIN_API_KEY: ${ADMIN_API_KEY:?Required}
     CORS_ORIGIN: https://${DOMAIN:?Required}
+    # Remote node configuration queues downlinks through ChirpStack's REST API.
+    # The token is an API key made in ChirpStack's UI (docs/production-deployment.md).
+    CHIRPSTACK_URL: http://chirpstack-rest-api:8090
+    CHIRPSTACK_API_TOKEN: ${CHIRPSTACK_API_TOKEN:-}
   healthcheck:
     test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1"]
     interval: 3s
@@ -233,6 +237,16 @@ services:
         condition: service_healthy
       mqtt:
         condition: service_healthy
+
+  # REST in front of ChirpStack's gRPC API, for the API's config downlinks.
+  # Internal only: no published ports.
+  chirpstack-rest-api:
+    image: chirpstack/chirpstack-rest-api:4
+    restart: unless-stopped
+    command: --server chirpstack:8080 --bind 0.0.0.0:8090 --insecure
+    depends_on:
+      chirpstack:
+        condition: service_started
 
   # Receives the gateway's Semtech UDP packets. UDP is unencrypted; moving the
   # gateway to Basics Station over TLS is issue #52.

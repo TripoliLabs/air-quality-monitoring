@@ -3,7 +3,13 @@ import {
   type ReadingCreatedEvent,
   SensorReadingSchema,
 } from '@aq/contracts';
-import { createTelemetryDb, readings, type TelemetryDb, updateNodeHealth } from '@aq/db';
+import {
+  configReports,
+  createTelemetryDb,
+  readings,
+  type TelemetryDb,
+  updateNodeHealth,
+} from '@aq/db';
 import { calculateAqi } from '@aq/domain';
 import {
   CONFIG_REPORT_FPORT,
@@ -27,7 +33,7 @@ const DATA_FPORT = 2; // telemetry uplinks (config downlinks use fPort 10)
 // The settings each node last reported (fPort 11). No TTL: it stays true until
 // the node reports again.
 const CONFIG_KEY = (deviceId: string): string => `sensor:config:${deviceId}`;
-const RESULT_NAMES: Record<ConfigResult, string> = {
+const RESULT_NAMES: Record<ConfigResult, 'none' | 'applied' | 'out_of_range' | 'malformed'> = {
   [ConfigResult.None]: 'none',
   [ConfigResult.Applied]: 'applied',
   [ConfigResult.OutOfRange]: 'out_of_range',
@@ -195,22 +201,43 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Cache the settings a node reports it is running (after a config downlink or
-   * a cold boot), so the server can confirm a change took effect. */
+  /** Store the settings a node reports it is running (after a config downlink or
+   * a cold boot): a row in config_reports, which the API compares with the
+   * commands it sent, plus the latest one in Redis. Never throws: a bad report is
+   * logged and dropped, and cannot affect readings. */
   private async handleConfigReport(deviceId: string, data: string, time?: string): Promise<void> {
-    const report = decodeConfigReport(new Uint8Array(Buffer.from(data, 'base64')));
-    const reportedAt = time && !Number.isNaN(Date.parse(time)) ? new Date(time) : new Date();
-    const config = {
-      deviceId,
-      intervalS: report.intervalS,
-      pmOffset: report.pmOffsetX10 / 10,
-      temperatureOffset: report.tempOffsetX100 / 100,
-      lastCommand: report.lastCommand,
-      lastResult: RESULT_NAMES[report.lastResult],
-      reportedAt: reportedAt.toISOString(),
-    };
-    await this.redis.set(CONFIG_KEY(deviceId), JSON.stringify(config));
-    this.log.info('config report', config);
+    try {
+      const report = decodeConfigReport(new Uint8Array(Buffer.from(data, 'base64')));
+      const reportedAt = time && !Number.isNaN(Date.parse(time)) ? new Date(time) : new Date();
+      const lastResult = RESULT_NAMES[report.lastResult];
+      // A re-delivered uplink (same device + time) is a harmless no-op.
+      await this.db
+        .insert(configReports)
+        .values({
+          receivedAt: reportedAt,
+          deviceId,
+          version: report.version,
+          lastResult,
+          lastCmd: report.lastCommand,
+          intervalS: report.intervalS,
+          pmOffsetX10: report.pmOffsetX10,
+          tempOffsetX100: report.tempOffsetX100,
+        })
+        .onConflictDoNothing();
+      const config = {
+        deviceId,
+        intervalS: report.intervalS,
+        pmOffset: report.pmOffsetX10 / 10,
+        temperatureOffset: report.tempOffsetX100 / 100,
+        lastCommand: report.lastCommand,
+        lastResult,
+        reportedAt: reportedAt.toISOString(),
+      };
+      await this.redis.set(CONFIG_KEY(deviceId), JSON.stringify(config));
+      this.log.info('config report', config);
+    } catch (err) {
+      this.log.error('dropping config report', { deviceId, error: String(err) });
+    }
   }
 
   /** Signal, gateway and lost uplinks (frame-counter gaps). A failure here is

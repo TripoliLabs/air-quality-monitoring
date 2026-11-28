@@ -141,7 +141,8 @@ services:
         condition: service_started
 
   # REST/JSON gateway for the ChirpStack gRPC API — used by the simulator to
-  # provision the application, device-profile, gateway and devices.
+  # provision the application, device-profile, gateway and devices, and by the
+  # API to queue config downlinks.
   chirpstack-rest-api:
     image: chirpstack/chirpstack-rest-api:4
     container_name: airquality-chirpstack-rest
@@ -210,10 +211,15 @@ services:
       REDIS_URL: redis://redis:6379
       MQTT_URL: mqtt://mqtt:1883
       ADMIN_API_KEY: ${ADMIN_API_KEY:-}
+      # Remote node configuration: config downlinks go through ChirpStack's REST API.
+      # API_CHIRPSTACK_URL points it elsewhere (CI: a fake ChirpStack on the host).
+      CHIRPSTACK_URL: ${API_CHIRPSTACK_URL:-http://chirpstack-rest-api:8090}
+      CHIRPSTACK_API_TOKEN: ${CHIRPSTACK_API_TOKEN:-}
       CONFIG_COMMAND_TIMEOUT_MS: ${CONFIG_COMMAND_TIMEOUT_MS:-86400000}
-      CONFIG_RESULT_RETENTION_SECONDS: ${CONFIG_RESULT_RETENTION_SECONDS:-604800}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
       CHOKIDAR_USEPOLLING: "true" # reliable file-watching across the bind mount
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # lets tests run a fake ChirpStack on the host
     volumes:
       - ./apps/api:/repo/apps/api
       - /repo/apps/api/node_modules

@@ -44,6 +44,24 @@ export function configurationWireCommand(command: ConfigurationCommand): Downlin
   }
 }
 
+export type ConfigurationCommandName = ConfigurationCommand['command'];
+export const CONFIGURATION_COMMAND_NAMES = ['setInterval', 'setPmOffset', 'setTempOffset'] as const;
+
+/** Rebuild the API-facing command from its stored name and wire value. */
+export function configurationCommandFromWire(
+  command: ConfigurationCommandName,
+  wireValue: number,
+): ConfigurationCommand {
+  switch (command) {
+    case 'setInterval':
+      return { command, seconds: wireValue };
+    case 'setPmOffset':
+      return { command, pmOffset: wireValue / 10 };
+    case 'setTempOffset':
+      return { command, temperatureOffset: wireValue / 100 };
+  }
+}
+
 export function configurationTarget(command: ConfigurationCommand): {
   opcode: number;
   value: number;
@@ -60,12 +78,8 @@ export function configurationTarget(command: ConfigurationCommand): {
 }
 
 export const ConfigDeviceIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
-// ChirpStack v4 application IDs are UUIDs, not human-readable application names.
-export const ApplicationIdSchema = z
-  .string()
-  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i)
-  .transform((id) => id.toLowerCase());
 
+/** What the node last reported (fPort 11): the settings it runs and how its last command went. */
 export const ReportedConfigurationSchema = z.strictObject({
   deviceId: ConfigDeviceIdSchema,
   // Wire bounds deliberately differ from outbound hardware guard rails.
@@ -86,43 +100,38 @@ export const ReportedConfigurationSchema = z.strictObject({
 });
 export type ReportedConfiguration = z.infer<typeof ReportedConfigurationSchema>;
 
-export const ConfigurationTrackingSchema = z.strictObject({
-  commandId: z.uuid(),
+/**
+ * Where a command stands. `superseded` and `failed` are stored; the rest are
+ * worked out from the node's reports each time the command is read:
+ * - applied: the first matching report after the command says it was applied, with the value;
+ * - rejected: that report says out_of_range or malformed;
+ * - timed_out: no matching report within CONFIG_COMMAND_TIMEOUT_MS;
+ * - pending: anything else (waiting for the node's next uplink and report).
+ */
+export const CONFIG_COMMAND_STATUSES = [
+  'pending',
+  'applied',
+  'rejected',
+  'timed_out',
+  'superseded',
+  'failed',
+] as const;
+export const ConfigCommandStatusSchema = z.enum(CONFIG_COMMAND_STATUSES);
+export type ConfigCommandStatus = z.infer<typeof ConfigCommandStatusSchema>;
+
+export const ConfigurationCommandRecordSchema = z.strictObject({
+  id: z.uuid(),
   deviceId: ConfigDeviceIdSchema,
   command: ConfigurationCommandSchema,
-  opcode: z.number().int().min(1).max(3),
   wireValue: z.number().int(),
-  queuedAt: z.iso.datetime(),
-  expiresAt: z.iso.datetime(),
-  status: z.enum(['queued', 'dispatched', 'applied', 'rejected', 'failed', 'timed_out']),
-  attempts: z.number().int().nonnegative(),
-  lastAttemptAt: z.iso.datetime().optional(),
-  dispatchedAt: z.iso.datetime().optional(),
-  completedAt: z.iso.datetime().optional(),
-  failure: z.string().optional(),
+  chirpstackQueueId: z.string().nullable(),
+  status: ConfigCommandStatusSchema,
+  createdAt: z.iso.datetime(),
 });
-export type ConfigurationTracking = z.infer<typeof ConfigurationTrackingSchema>;
+export type ConfigurationCommandRecord = z.infer<typeof ConfigurationCommandRecordSchema>;
 
 export const ConfigurationStateSchema = z.strictObject({
   reported: ReportedConfigurationSchema.nullable(),
-  outstanding: ConfigurationTrackingSchema.nullable(),
-  latestResult: ConfigurationTrackingSchema.nullable(),
+  command: ConfigurationCommandRecordSchema.nullable(),
 });
 export type ConfigurationState = z.infer<typeof ConfigurationStateSchema>;
-export const ConfigurationAcceptedSchema = ConfigurationStateSchema.extend({ commandId: z.uuid() });
-export type ConfigurationAccepted = z.infer<typeof ConfigurationAcceptedSchema>;
-
-export const ConfigurationJobSchema = z
-  .strictObject({
-    version: z.literal(1),
-    commandId: z.uuid(),
-    deviceId: ConfigDeviceIdSchema,
-    command: ConfigurationCommandSchema,
-    queuedAt: z.iso.datetime(),
-    expiresAt: z.iso.datetime(),
-  })
-  .refine(
-    (job) => Date.parse(job.expiresAt) > Date.parse(job.queuedAt),
-    'Deadline must follow enqueue time',
-  );
-export type ConfigurationJob = z.infer<typeof ConfigurationJobSchema>;

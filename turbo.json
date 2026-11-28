@@ -11,8 +11,7 @@
     },
     "lint": {},
     "test": {
-      "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/test/support/**"]
+      "dependsOn": ["^build"]
     },
     "dev": {
       "cache": false,

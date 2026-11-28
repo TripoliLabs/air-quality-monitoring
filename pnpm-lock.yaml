@@ -190,6 +190,9 @@ importers:
       '@aq/domain':
         specifier: workspace:*
         version: link:../../packages/domain
+      '@aq/telemetry-codec':
+        specifier: workspace:*
+        version: link:../../packages/telemetry-codec
       '@nestjs/common':
         specifier: ^11.2.7
         version: 11.2.7(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@8.1.1)
@@ -373,9 +376,6 @@ importers:
       drizzle-orm:
         specifier: ^0.45.3
         version: 0.45.3(@opentelemetry/api@1.9.1)(@types/pg@8.15.6)(postgres@3.4.9)
-      ioredis:
-        specifier: ^6.0.0
-        version: 6.0.0(supports-color@8.1.1)
       postgres:
         specifier: ^3.4.9
         version: 3.4.9

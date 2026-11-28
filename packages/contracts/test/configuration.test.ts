@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   ConfigurationCommandSchema,
-  ConfigurationJobSchema,
   ReportedConfigurationSchema,
+  configurationCommandFromWire,
   configurationTarget,
   configurationWireCommand,
 } from '../src/configuration';
@@ -68,55 +68,6 @@ describe('configuration contracts', () => {
   ])('rejects invalid report %j', (change) => {
     expect(ReportedConfigurationSchema.safeParse({ ...report, ...change }).success).toBe(false);
   });
-  it('requires versioned jobs with normalized IDs and a future deadline', () => {
-    const job = {
-      version: 1,
-      commandId: '27b5b8ba-d185-44fc-bc6b-45ae54c28373',
-      deviceId: report.deviceId,
-      command: { command: 'setInterval', seconds: 300 },
-      queuedAt: '2026-10-23T10:00:00.000Z',
-      expiresAt: '2026-10-23T11:00:00.000Z',
-    };
-    expect(ConfigurationJobSchema.safeParse(job).success).toBe(true);
-    for (const invalid of [
-      { version: 2 },
-      { deviceId: 'AAAAAAAA00000001' },
-      { expiresAt: job.queuedAt },
-    ]) {
-      expect(ConfigurationJobSchema.safeParse({ ...job, ...invalid }).success).toBe(false);
-    }
-  });
-
-  it('compares job timestamps by instant, independently of fractional-second formatting', () => {
-    const base = {
-      version: 1,
-      commandId: '27b5b8ba-d185-44fc-bc6b-45ae54c28373',
-      deviceId: report.deviceId,
-      command: { command: 'setInterval', seconds: 300 },
-    };
-    expect(
-      ConfigurationJobSchema.safeParse({
-        ...base,
-        queuedAt: '2026-10-24T10:00:00Z',
-        expiresAt: '2026-10-24T10:00:00.100Z',
-      }).success,
-    ).toBe(true);
-    expect(
-      ConfigurationJobSchema.safeParse({
-        ...base,
-        queuedAt: '2026-10-24T10:00:00.100Z',
-        expiresAt: '2026-10-24T10:00:00Z',
-      }).success,
-    ).toBe(false);
-    expect(
-      ConfigurationJobSchema.safeParse({
-        ...base,
-        queuedAt: '2026-10-24T10:00:00Z',
-        expiresAt: '2026-10-24T10:00:00.000Z',
-      }).success,
-    ).toBe(false);
-  });
-
   it.each([
     [
       { command: 'setInterval', seconds: 21600 },
@@ -140,5 +91,16 @@ describe('configuration contracts', () => {
     ],
   ])('normalizes wire value for %j', (input, expected) => {
     expect(configurationWireCommand(ConfigurationCommandSchema.parse(input))).toEqual(expected);
+  });
+
+  it.each([
+    { command: 'setInterval', seconds: 600 },
+    { command: 'setPmOffset', pmOffset: -3.5 },
+    { command: 'setTempOffset', temperatureOffset: 1.23 },
+  ])('rebuilds %j from its stored wire value', (input) => {
+    const command = ConfigurationCommandSchema.parse(input);
+    expect(configurationCommandFromWire(command.command, configurationTarget(command).value)).toEqual(
+      command,
+    );
   });
 });
