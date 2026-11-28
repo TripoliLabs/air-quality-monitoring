@@ -8,7 +8,16 @@
       name="description"
       content="Atrigrid: an open sensing grid for Tripoli, Lebanon. Live air quality first, then water and power. أتريغريد: شبكة استشعار مفتوحة لطرابلس."
     />
+    <!-- Added to a home screen, the site opens as an app without the browser's bars. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Atrigrid" />
+    <!-- "default": the status bar takes the page colour (theme-color) with dark text in
+         the light theme and light text in the dark one, and the page starts below it. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="format-detection" content="telephone=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Atrigrid — a sensing grid for Tripoli</title>
     <script>
       // Apply the saved language (or the system's) and theme (light unless chosen)
@@ -31,6 +40,10 @@
         root.dir = locale === 'ar' ? 'rtl' : 'ltr';
         var theme = get('aq.theme');
         root.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+        if (theme === 'dark') {
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', '#07161f');
+        }
       })();
     </script>
   </head>

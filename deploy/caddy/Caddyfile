@@ -59,12 +59,27 @@ www.{$DOMAIN} {
 		file_server
 	}
 
-	# The page itself is always checked again, so a new version is picked up.
-	@page path / /index.html
-	header @page Cache-Control "no-cache"
+	# The installed app's service worker and manifest: always checked again, or an
+	# update (or a rollback) would never reach a phone. A missing one is a 404, never
+	# index.html: a page served as a script would break the app.
+	@fresh path /sw.js /sw.js.map /manifest.webmanifest
+	handle @fresh {
+		header Cache-Control "no-cache"
+		header /manifest.webmanifest Content-Type "application/manifest+json"
+		file_server
+	}
+
+	# Icons and startup pictures change rarely and are not hashed: a day is enough.
+	@icons path /icons/* /splash/* /apple-touch-icon.png /favicon.svg
+	handle @icons {
+		header Cache-Control "public, max-age=86400"
+		file_server
+	}
 
 	handle {
 		# A single-page app: unknown paths get index.html and the app routes them.
+		# The page is always checked again, at any address, so a new version is picked up.
+		header Cache-Control "no-cache"
 		try_files {path} /index.html
 		file_server
 	}

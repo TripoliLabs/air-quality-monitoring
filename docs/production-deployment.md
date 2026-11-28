@@ -46,6 +46,17 @@ untouched; the job fails and nothing changed for users. If the new ingestion is 
 healthy, the previous version is started again and the job fails.
 `/opt/atrigrid/.deploy.env` records which slot is live and which version each part runs.
 
+### Phones that installed the site as an app
+
+An installed app keeps the page and its code on the phone, and a service worker
+(`/sw.js`) decides when to replace them. Caddy serves `/sw.js` and the manifest with
+`no-cache`, and `publish-site.sh` swaps `sw.js` in last, after `index.html`. Every deploy
+produces a different `sw.js`, **including a rollback**: the file lists the exact files of
+that version, so an older version's `sw.js` differs from the one on the phone and is
+picked up like any other update. The app checks for it every hour and each time it is
+opened. Old hashed files are kept for 30 days, which also covers a phone that has not
+opened the app for a while.
+
 ### The rule this depends on
 
 **Migrations must work with the version that is currently live**, because for a few
