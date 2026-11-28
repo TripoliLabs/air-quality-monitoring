@@ -67,7 +67,7 @@ where* and pulls all reusable logic into shared packages.
 A single **monorepo** managed with **pnpm workspaces + Turborepo**.
 
 ```
-air-quality-monitoring/
+atrigrid/
 ├─ apps/                     # Pillar 1 — public-facing, deployable
 │  ├─ dashboard/             #   Vue 3 + Vite SPA (the existing, working frontend)
 │  └─ api/                   #   NestJS: public REST + WebSocket (read/serve)

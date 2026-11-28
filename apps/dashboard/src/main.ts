@@ -1,5 +1,5 @@
 /**
- * Qalawun dashboard — entry point.
+ * Atrigrid dashboard — entry point.
  * License: AGPL-3.0
  */
 

@@ -4,7 +4,9 @@ This file provides guidance to AI coding agents when working with code in this r
 
 ## Project Overview
 
-Open-source distributed air quality monitoring network for Tripoli, Lebanon using solar-powered LoRaWAN sensors to measure PM2.5, PM10, temperature, and humidity.
+**Atrigrid**: an open sensing grid for Tripoli, Lebanon — solar-powered LoRaWAN sensor nodes, rooftop gateways, and one open platform. The first network, **Atri Air**, measures PM2.5, PM10, temperature and humidity; water (Atri Water) and power (Atri Power) are planned on the same grid. Today the nodes carry air quality sensors only.
+
+**Repo:** `TripoliLabs/atrigrid` (formerly `air-quality-monitoring`)
 
 **Organization:** TripoliLabs
 **License:** AGPL-3.0 (keeps project open source forever, prevents closed-source SaaS exploitation)
@@ -104,7 +106,7 @@ pnpm + Turborepo monorepo. The frontend is the only pre-existing app (moved from
 `frontend/`); api/ingestion and the shared packages are fresh scaffolds.
 
 ```
-air-quality-monitoring/
+atrigrid/
 ├── apps/
 │   ├── dashboard/         # Vue 3 + Vite SPA  (@aq/dashboard, ESLint+Prettier)
 │   └── api/               # NestJS public REST + WS  (@aq/api, Biome)

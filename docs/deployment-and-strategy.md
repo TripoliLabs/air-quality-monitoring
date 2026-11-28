@@ -86,7 +86,7 @@ So: a handful of extra measurements per node is practical; an open-ended per-nod
 ### 5d. Config changes via LoRaWAN downlinks (✅ built)
 
 You **cannot** push firmware over LoRa practically, but you **can** push small **downlink commands** — implemented. A command schema (`[opcode][args]` on fPort 10: `setInterval` / `setPmOffset` / `setTempOffset`) lives in both C (`firmware/core/aq_downlink.{c,h}`, host-tested) and TS (`packages/telemetry-codec`), plus a ChirpStack enqueue helper. The simulator receives + decrypts + decodes downlinks end-to-end (verified). Extend the command set as needed.
-- **Last mile (hardware):** wire `aq_downlink_apply()` into the on-chip LoRaWAN RX callback so a real node applies the config (the parser is done + host-tested; the on-target hook isn't).
+- **On the node (built, host-tested; not yet flashed):** after each uplink the firmware applies a config downlink, keeps it in NVS so it survives a power cut, and confirms it with a **config report** on fPort 11 (9 bytes: result of the last command + the active settings), which ingestion caches in Redis as `sensor:config:<devEui>`. Values outside the accepted ranges (interval 120 s–6 h, PM offset ±50 µg/m³, temperature offset ±10 °C) are rejected and reported as such; the TS encoder refuses them too. The report goes out ~2 min after the uplink that carried the change, so a change is confirmed within two uplinks. See `firmware/core/aq_config.h`.
 - **Timing caveat:** Class A nodes only open an RX window *right after an uplink*, so a queued downlink lands up to one sample-interval later (and is gateway-duty-cycle limited). Fine for occasional config; don't expect instant.
 
 ### 5e. OTA: deferred, but prepare the ground now
@@ -101,7 +101,7 @@ You **cannot** push firmware over LoRa practically, but you **can** push small *
 
 **Plan:**
 1. Phase 1 (≤10 nodes): USB reflash is fine. Stabilize firmware.
-2. ✅ **Downlink config channel** (§5d) — built (schema + round-trip); remaining: the on-target RX hook.
+2. ✅ **Downlink config channel** (§5d) — built, including the on-target apply, NVS persistence and the config report; remaining: verify on a flashed node.
 3. ✅ **`partitions.csv`** — created with an OTA-capable layout; unlocks **BLE OTA** later (technician pushes firmware from a phone/laptop next to the node).
 4. ✅ **Byte-12 version byte** (§5b) — implemented for safe rollouts.
 5. Skip FUOTA.

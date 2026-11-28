@@ -5,7 +5,8 @@
  * Implemented with RadioLib (https://github.com/jgromes/RadioLib), which drives
  * the SX1276 and runs the LoRaWAN MAC (OTAA join → session keys → Unconfirmed
  * Data Up). RadioLib is C++, so this file is .cpp; it exposes the C symbol
- * `lorawan_send_payload()` that main.cpp / core call.
+ * `lorawan_send()` (lora_esp32.h) that main.cpp calls. Any downlink received in
+ * the RX1/RX2 windows after the uplink is handed back to the caller.
  *
  * BUILD GUARD: the real implementation is compiled only when RadioLib's header
  * is on the include path. RadioLib is an ESP-IDF managed component
@@ -25,10 +26,9 @@
 #include <stdint.h>
 
 #include "esp_log.h"
+#include "lora_esp32.h"
 
 static const char *TAG = "lorawan";
-
-extern "C" int lorawan_send_payload(const uint8_t *data, uint8_t len);
 
 /* ----------------------------------------------------------------------------
  * LoRaWAN OTAA credentials (compile-time). PLACEHOLDERS — override at build time.
@@ -101,6 +101,10 @@ static EspHal s_hal(AQ_LORA_PIN_SCK, AQ_LORA_PIN_MISO, AQ_LORA_PIN_MOSI, AQ_LORA
                     AQ_LORA_SPI_HZ);
 static SX1276 s_radio =
     new Module(&s_hal, AQ_LORA_PIN_CS, AQ_LORA_PIN_DIO0, AQ_LORA_PIN_RST, AQ_LORA_PIN_DIO1);
+#ifndef AQ_LORA_TX_POWER_DBM
+#define AQ_LORA_TX_POWER_DBM 12 /* conducted; ~14 dBm e.i.r.p. with the stock antenna */
+#endif
+
 static LoRaWANNode s_node(&s_radio, &EU868);
 
 /* LoRaWAN state persisted across deep sleep in RTC RAM, so we do NOT re-join on
@@ -159,6 +163,14 @@ static int lorawan_join(void) {
         ESP_LOGE(TAG, "OTAA join failed: %d", state);
         return -1;
     }
+
+    /* Lebanon's TRA allows 25 mW e.i.r.p. (14 dBm) in 863-870 MHz (TRATS013), below
+     * the EU868 plan's 16 dBm default. 12 dBm at the radio plus the stock antenna's
+     * ~2 dBi stays within it. Re-applied every wake, since ADR can raise it. */
+    const int16_t power = s_node.setTxPower(AQ_LORA_TX_POWER_DBM);
+    if (power != RADIOLIB_ERR_NONE) {
+        ESP_LOGW(TAG, "setTxPower(%d) failed: %d", AQ_LORA_TX_POWER_DBM, power);
+    }
     if (state == RADIOLIB_LORAWAN_NEW_SESSION) {
         ESP_LOGI(TAG, "new OTAA join");
         lorawan_save_state(); /* persist the new DevNonce immediately */
@@ -169,22 +181,41 @@ static int lorawan_join(void) {
     return 0;
 }
 
-extern "C" int lorawan_send_payload(const uint8_t *data, uint8_t len) {
+extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
+                            aq_lorawan_downlink_t *down) {
+    if (down != NULL) {
+        down->received = 0;
+        down->len = 0;
+    }
     if (!s_joined) {
         if (lorawan_join() != 0) {
             return -1;
         }
     }
-    /* Unconfirmed Data Up on fPort 2 (isConfirmed defaults to false). */
-    const uint8_t fPort = 2;
-    int16_t state = s_node.sendReceive(const_cast<uint8_t *>(data), len, fPort);
+    /* Unconfirmed Data Up (isConfirmed defaults to false), then RX1/RX2. */
+    uint8_t rx[AQ_LORAWAN_DOWNLINK_MAX];
+    size_t rx_len = 0;
+    LoRaWANEvent_t event_down;
+    int16_t state = s_node.sendReceive(data, len, fport, rx, &rx_len, false, NULL, &event_down);
     if (state < RADIOLIB_ERR_NONE) {
         ESP_LOGE(TAG, "uplink failed: %d", state);
         return -1;
     }
     /* Persist the advanced frame counters so the next wake resumes cleanly. */
     lorawan_save_state();
-    ESP_LOGI(TAG, "uplink sent on fPort %u (%u bytes)", fPort, len);
+    ESP_LOGI(TAG, "uplink sent on fPort %u (%u bytes)", fport, len);
+
+    /* state > 0 is the RX window a downlink arrived in. A MAC-only downlink
+     * (fPort 0, handled inside RadioLib) carries no application payload. */
+    if (state > 0 && rx_len > 0 && down != NULL) {
+        if (rx_len > sizeof(down->data)) rx_len = sizeof(down->data);
+        memcpy(down->data, rx, rx_len);
+        down->len = rx_len;
+        down->fport = event_down.fPort;
+        down->received = 1;
+        ESP_LOGI(TAG, "downlink in RX%d on fPort %u (%u bytes)", state, event_down.fPort,
+                 (unsigned)rx_len);
+    }
     return 0;
 }
 
@@ -192,12 +223,17 @@ extern "C" int lorawan_send_payload(const uint8_t *data, uint8_t len) {
 /* =============================  FALLBACK STUB  ============================= */
 /* RadioLib is not on the include path (lean CMake build). Keep the symbol so the
  * firmware links and runs end-to-end except for the real RF hop. */
-extern "C" int lorawan_send_payload(const uint8_t *data, uint8_t len) {
+extern "C" int lorawan_send(const uint8_t *data, uint8_t len, uint8_t fport,
+                            aq_lorawan_downlink_t *down) {
     (void)data;
+    if (down != NULL) {
+        down->received = 0;
+        down->len = 0;
+    }
     ESP_LOGW(TAG,
-             "LoRaWAN not compiled in (RadioLib absent) — dropping %u-byte uplink. "
+             "LoRaWAN not compiled in (RadioLib absent) — dropping %u-byte uplink on fPort %u. "
              "Add the RadioLib managed component (main/idf_component.yml) for real transmission.",
-             len);
+             len, fport);
     return -1;
 }
 #endif /* AQ_HAVE_RADIOLIB */

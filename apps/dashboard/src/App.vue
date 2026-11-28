@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { computed, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppFooter from './components/AppFooter.vue';
 import AppHeader from './components/AppHeader.vue';
@@ -12,6 +12,8 @@ import { useAirStore } from './stores/air';
 const { t, locale } = useLocale();
 const route = useRoute();
 const store = useAirStore();
+/** The phone tab bar belongs to Atri Air; the platform pages don't need it. */
+const inAir = computed(() => route.meta.section === 'air');
 
 // The tab title is text too: re-translate it when the language changes.
 watch(locale, () => applyTitle(route.meta.title, t));
@@ -39,7 +41,7 @@ onMounted(() => void store.start());
     </p>
     <AppHeader />
 
-    <main id="content" class="flex-1 pb-20 md:pb-0">
+    <main id="content" class="flex-1 md:pb-0" :class="inAir ? 'pb-20' : ''">
       <StateBlock
         v-if="route.meta.needsData && store.error && !store.ready"
         class="mt-10"
@@ -55,7 +57,7 @@ onMounted(() => void store.start());
       <RouterView v-else />
     </main>
 
-    <AppFooter class="pb-16 md:pb-0" />
-    <AppTabBar />
+    <AppFooter class="md:pb-0" :class="inAir ? 'pb-16' : ''" />
+    <AppTabBar v-if="inAir" />
   </div>
 </template>
