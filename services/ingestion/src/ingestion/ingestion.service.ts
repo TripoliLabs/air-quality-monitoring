@@ -3,19 +3,22 @@ import {
   type ReadingCreatedEvent,
   SensorReadingSchema,
 } from '@aq/contracts';
-import { createTelemetryDb, readings, type TelemetryDb } from '@aq/db';
+import { createTelemetryDb, readings, type TelemetryDb, updateNodeHealth } from '@aq/db';
 import { calculateAqi } from '@aq/domain';
 import {
   CONFIG_REPORT_FPORT,
   ConfigResult,
   decodeConfigReport,
+  decodeHealthReport,
   decodeUplink,
+  HEALTH_REPORT_FPORT,
 } from '@aq/telemetry-codec';
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 import { connect, type MqttClient } from 'mqtt';
 import { createLogger } from '../logger';
+import { applyHealthReport, applyUplink } from './node-health';
 
 const UPLINK_TOPIC = 'application/+/device/+/event/up';
 const READINGS_CHANNEL = 'readings'; // Redis Pub/Sub channel for realtime fan-out
@@ -88,13 +91,24 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
       const uplink = ChirpStackUplinkSchema.parse(JSON.parse(raw.toString('utf8')));
       const deviceId = uplink.deviceInfo.devEui;
 
+      // Normalise ChirpStack's RFC3339 time (nanosecond precision) to strict ISO.
+      const parsed = uplink.time ? new Date(uplink.time) : new Date();
+      const receivedAt = Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+
+      // Every uplink, whatever it carries, says something about the radio link.
+      await this.recordLink(deviceId, uplink, receivedAt);
+
       if (uplink.fPort === CONFIG_REPORT_FPORT) {
         await this.handleConfigReport(deviceId, uplink.data, uplink.time);
         return;
       }
+      if (uplink.fPort === HEALTH_REPORT_FPORT) {
+        await this.handleHealthReport(deviceId, uplink.data, receivedAt);
+        return;
+      }
 
-      // Only telemetry uplinks (fPort 2) decode as readings — a config downlink
-      // channel now uses fPort 10, and other ports aren't our payload layout.
+      // Only telemetry uplinks (fPort 2) decode as readings — config downlinks use
+      // fPort 10, and other ports aren't our payload layout.
       if (uplink.fPort !== DATA_FPORT) {
         this.log.debug('ignoring non-telemetry uplink', { deviceId, fPort: uplink.fPort });
         return;
@@ -120,12 +134,7 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
       }
 
       const rssi = uplink.rxInfo?.[0]?.rssi;
-
-      // Normalise ChirpStack's RFC3339 time (nanosecond precision) to strict ISO.
-      const parsed = uplink.time ? new Date(uplink.time) : new Date();
-      const timestamp = Number.isNaN(parsed.getTime())
-        ? new Date().toISOString()
-        : parsed.toISOString();
+      const timestamp = receivedAt.toISOString();
 
       // 3) Compute AQI and validate against the shared contract.
       const aqi = calculateAqi(decoded.pm25, decoded.pm10);
@@ -201,6 +210,29 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
     };
     await this.redis.set(CONFIG_KEY(deviceId), JSON.stringify(config));
     this.log.info('config report', config);
+  }
+
+  /** Signal, gateway and lost uplinks (frame-counter gaps). A failure here is
+   * logged and never stops the uplink itself from being ingested. */
+  private async recordLink(
+    deviceId: string,
+    uplink: { fCnt?: number; rxInfo?: Array<{ gatewayId?: string; rssi?: number; snr?: number }> },
+    at: Date,
+  ): Promise<void> {
+    try {
+      await updateNodeHealth(this.db, deviceId, (prev) =>
+        applyUplink(prev, { at, fCnt: uplink.fCnt, rxInfo: uplink.rxInfo }),
+      );
+    } catch (err) {
+      this.log.error('failed to record link quality', { deviceId, error: String(err) });
+    }
+  }
+
+  /** Store what the node says about itself (fPort 12): firmware, last boot, error counts. */
+  private async handleHealthReport(deviceId: string, data: string, at: Date): Promise<void> {
+    const report = decodeHealthReport(new Uint8Array(Buffer.from(data, 'base64')));
+    await updateNodeHealth(this.db, deviceId, (prev) => applyHealthReport(prev, report, at));
+    this.log.info('health report', { deviceId, ...report });
   }
 
   private telemetryUrl(): string {

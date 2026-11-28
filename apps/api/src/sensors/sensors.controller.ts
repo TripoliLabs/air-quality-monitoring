@@ -1,5 +1,6 @@
 import {
   type HourlyBucket,
+  type NodeHealth,
   type ReadingResponse,
   SENSOR_STATUSES,
   type Sensor,
@@ -36,6 +37,7 @@ import {
   CreateSensorDto,
   HourlyBucketDto,
   ListSensorsQueryDto,
+  NodeHealthDto,
   ReadingResponseDto,
   SensorDto,
   UpdateSensorDto,
@@ -77,6 +79,14 @@ export class SensorsController {
     return cached
       .filter((v): v is string => v !== null)
       .map((v) => JSON.parse(v) as ReadingResponse);
+  }
+
+  /** Radio link and self-reported health of every node that has sent anything. */
+  @Get('health')
+  @ApiOperation({ summary: 'Signal, lost uplinks and health report of every node' })
+  @ApiOkResponse({ type: NodeHealthDto, isArray: true })
+  async health(): Promise<NodeHealth[]> {
+    return this.sensorsService.findHealth();
   }
 
   /** Discover transmitting nodes in TimescaleDB that are not yet in the registry. */
