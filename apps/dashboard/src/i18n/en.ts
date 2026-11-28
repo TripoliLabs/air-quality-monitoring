@@ -4,6 +4,10 @@ export default {
     name: 'Atrigrid',
     fullName: 'Atrigrid — a sensing grid for Tripoli',
     skipToContent: 'Skip to content',
+    offline: 'You are offline. Saved pages still open; readings need a connection.',
+    updateReady: 'A new version is ready.',
+    updateNow: 'Update now',
+    updateLater: 'Later',
   },
   nav: {
     home: 'Home',
@@ -573,6 +577,41 @@ export default {
     measureTitle: 'What you can see',
     measureBody:
       'Fine and coarse particles, temperature and humidity, from every sensor, with the history behind each one.',
+  },
+  install: {
+    title: 'Install the app',
+    pitch: 'Atrigrid on your home screen, full screen, one tap away.',
+    action: 'Install',
+    dismiss: 'Not now',
+    sheetTitle: 'Add Atrigrid to your home screen',
+    sheetBody: 'It opens full screen, like any other app. Nothing to download from a store.',
+    gotIt: 'Got it',
+    copyLink: 'Copy the link',
+    copied: 'Link copied',
+    steps: {
+      iosShareBottom:
+        'Tap the Share button at the bottom of Safari: the square with an arrow pointing up.',
+      iosShareTop: 'Tap the Share button at the top right: the square with an arrow pointing up.',
+      iosDots: 'Tap the ⋯ button at the bottom right, next to the address.',
+      iosShareInMenu: 'Tap Share.',
+      iosMenuShare: 'Open the browser’s menu (⋯ or ☰) and tap Share.',
+      iosAddToHome:
+        'Scroll down the list and tap “Add to Home Screen”. If it is not there, tap “View More” first.',
+      iosAdd: 'Tap Add.',
+      openInSafari:
+        'This app cannot add websites to your home screen. Copy the link below and open it in Safari.',
+      androidMenu: 'Tap the menu button, ⋮, at the top right.',
+      androidMenuBottom: 'Tap the menu button, ☰, at the bottom right.',
+      androidAddToHome: 'Tap “Add to Home screen” (it may say “Install app”).',
+      androidInstall: 'Tap Install.',
+      samsungAddPage: 'Tap “Add page to”.',
+      samsungHome: 'Choose “Home screen”, then tap Add.',
+      firefoxAddApp: 'Tap “Add app to Home screen”, then Add.',
+      openInChrome:
+        'This app cannot add websites to your home screen. Copy the link below and open it in Chrome.',
+      thenRepeat: 'Then tap “Install the app” again there.',
+      done: 'Atrigrid is now on your home screen. Open it from there.',
+    },
   },
   footer: {
     tagline: 'A sensing grid for Tripoli, Lebanon. Air first; water and power next.',

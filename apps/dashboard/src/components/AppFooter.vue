@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useLocale } from '../composables/useLocale';
+import { usePwa } from '../composables/usePwa';
 import { NAV_ITEMS } from '../router';
 import AppIcon from './AppIcon.vue';
 import BrandMark from './BrandMark.vue';
 
 const { t } = useLocale();
+const { canInstall, install } = usePwa();
 const REPO = 'https://github.com/TripoliLabs/atrigrid';
 </script>
 
@@ -48,10 +50,22 @@ const REPO = 'https://github.com/TripoliLabs/atrigrid';
               <AppIcon name="external" class="text-xs" />
             </a>
           </li>
+          <li v-if="canInstall">
+            <button
+              type="button"
+              class="inline-flex items-center gap-1 hover:text-ink"
+              @click="install()"
+            >
+              {{ t('install.title') }}
+              <AppIcon name="download" class="text-xs" />
+            </button>
+          </li>
         </ul>
       </nav>
     </div>
-    <div class="shell flex flex-col gap-1 pb-8 text-xs text-ink-3 sm:flex-row sm:justify-between">
+    <div
+      class="shell flex flex-col gap-1 pb-[calc(2rem+env(safe-area-inset-bottom))] text-xs text-ink-3 sm:flex-row sm:justify-between"
+    >
       <span>{{ t('footer.license') }}</span>
       <span>{{ t('footer.mapCredit') }}</span>
     </div>

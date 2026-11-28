@@ -5,7 +5,7 @@
  * the scrubbed timeline and loads only when the section comes near.
  *
  * On touch screens, and with reduced motion, the scenes are plain pictures in
- * the page flow instead. A frame pinned to the screen cannot sit still on a
+ * the page flow instead: swiped sideways on a phone, side by side on a wide screen. A frame pinned to the screen cannot sit still on a
  * phone: the address bar hides and returns as the scroll direction changes, the
  * visible screen grows and shrinks around the frame, and the story looks as if
  * it is resizing under the finger.
@@ -40,6 +40,19 @@ const motion = ref(
       !window.matchMedia('(pointer: coarse)').matches),
 );
 const track = ref<HTMLElement | null>(null);
+// The swipe layout: which picture is in view, for the dots under it.
+const strip = ref<HTMLElement | null>(null);
+const current = ref(0);
+let slides: IntersectionObserver | null = null;
+
+function show(i: number): void {
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  strip.value?.children[i]?.scrollIntoView({
+    behavior: reduce ? 'auto' : 'smooth',
+    inline: 'center',
+    block: 'nearest',
+  });
+}
 let cleanup: (() => void) | null = null;
 let io: IntersectionObserver | null = null;
 
@@ -60,7 +73,7 @@ async function animate(): Promise<void> {
     // Each scene holds for 2 units; the next one wipes up over the last 0.8.
     const tl = gsap.timeline({
       defaults: { ease: 'none' },
-      // Start and end come from the track and its sticky frame (both sized in svh),
+      // Start and end come from the track and its sticky frame (both sized from --stable-vh),
       // never from the window height, so the address bar cannot shift the story.
       scrollTrigger: {
         trigger: el,
@@ -93,6 +106,18 @@ async function animate(): Promise<void> {
 }
 
 onMounted(() => {
+  if (strip.value) {
+    const el = strip.value;
+    slides = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting) current.value = [...el.children].indexOf(e.target);
+        }
+      },
+      { root: el, threshold: 0.6 },
+    );
+    for (const li of el.children) slides.observe(li);
+  }
   if (!motion.value || !track.value) return;
   // Load GSAP only when the story is about to scroll into view.
   io = new IntersectionObserver(
@@ -109,6 +134,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  slides?.disconnect();
   io?.disconnect();
   cleanup?.();
 });
@@ -118,12 +144,12 @@ onBeforeUnmount(() => {
   <div
     v-if="motion"
     ref="track"
-    class="relative h-[340svh]"
+    class="relative h-[calc(var(--stable-vh,1svh)*340)]"
     role="group"
     :aria-label="t('mission.placesTitle')"
   >
     <div
-      class="sticky top-14 h-[calc(100svh-3.5rem)] overflow-hidden bg-[#2a2420] sm:top-16 sm:h-[calc(100svh-4rem)]"
+      class="sticky top-14 h-[calc(var(--stable-vh,1svh)*100-3.5rem)] overflow-hidden bg-[#2a2420] sm:top-16 sm:h-[calc(var(--stable-vh,1svh)*100-4rem)]"
     >
       <figure
         v-for="(p, i) in PLACES"
@@ -179,34 +205,63 @@ onBeforeUnmount(() => {
     </div>
   </div>
 
-  <!-- touch screens and reduced motion: the scenes in the page flow, nothing pinned -->
-  <ul v-else class="grid grid-cols-1 gap-1 lg:grid-cols-3">
-    <li v-for="(p, i) in PLACES" :key="p.id">
-      <figure class="relative m-0 overflow-hidden bg-[#2a2420]">
-        <img
-          :src="url(p.id, 960)"
-          :srcset="srcset(p.id)"
-          sizes="(min-width: 64rem) 34vw, 100vw"
-          :alt="t(`mission.places.${p.id}.alt`)"
-          :loading="i === 0 ? 'eager' : 'lazy'"
-          decoding="async"
-          class="aspect-[4/5] w-full object-cover sm:aspect-[16/10] lg:aspect-[4/5]"
-          :style="{ objectPosition: p.focus }"
+  <!-- Touch screens and reduced motion: nothing pinned. A phone swipes through the
+       scenes sideways, with the next one peeking in; a wide screen shows all three. -->
+  <div v-else>
+    <ul
+      ref="strip"
+      class="flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-2 overflow-x-auto overscroll-x-contain px-4 lg:grid lg:snap-none lg:grid-cols-3 lg:gap-1 lg:overflow-visible lg:px-0 [&::-webkit-scrollbar]:hidden"
+    >
+      <li
+        v-for="(p, i) in PLACES"
+        :key="p.id"
+        class="w-[86%] shrink-0 snap-center sm:w-[70%] lg:w-auto"
+      >
+        <figure class="relative m-0 overflow-hidden rounded-panel bg-[#2a2420] lg:rounded-none">
+          <img
+            :src="url(p.id, 960)"
+            :srcset="srcset(p.id)"
+            sizes="(min-width: 64rem) 34vw, (min-width: 40rem) 70vw, 86vw"
+            :alt="t(`mission.places.${p.id}.alt`)"
+            :loading="i === 0 ? 'eager' : 'lazy'"
+            decoding="async"
+            draggable="false"
+            class="aspect-[4/5] w-full object-cover sm:aspect-[4/3] lg:aspect-[4/5]"
+            :style="{ objectPosition: p.focus }"
+          />
+          <figcaption
+            class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pt-20 pb-5 text-white sm:px-6 sm:pb-6"
+          >
+            <p class="text-sm text-white/70 tabular-nums">
+              {{ t('mission.placeOf', { n: n(i + 1), total: n(PLACES.length) }) }}
+            </p>
+            <h3 class="mt-1 text-2xl leading-tight font-semibold tracking-[-0.02em]">
+              {{ t(`mission.places.${p.id}.title`) }}
+            </h3>
+            <p class="mt-2 max-w-xl text-[0.9375rem] text-white/85">
+              {{ t(`mission.places.${p.id}.body`) }}
+            </p>
+          </figcaption>
+        </figure>
+      </li>
+    </ul>
+
+    <!-- which scene is showing; each dot also jumps to its scene -->
+    <div class="mt-4 flex justify-center gap-1 lg:hidden">
+      <button
+        v-for="(p, i) in PLACES"
+        :key="p.id"
+        type="button"
+        class="flex size-8 items-center justify-center"
+        :aria-label="t('mission.placeOf', { n: n(i + 1), total: n(PLACES.length) })"
+        :aria-current="current === i ? 'true' : undefined"
+        @click="show(i)"
+      >
+        <span
+          class="h-1.5 rounded-full transition-all duration-300"
+          :class="current === i ? 'w-6 bg-brand' : 'w-1.5 bg-ink-3/50'"
         />
-        <figcaption
-          class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pt-20 pb-5 text-white sm:px-8 sm:pb-8 lg:px-6"
-        >
-          <p class="text-sm text-white/70 tabular-nums">
-            {{ t('mission.placeOf', { n: n(i + 1), total: n(PLACES.length) }) }}
-          </p>
-          <h3 class="mt-1 text-2xl leading-tight font-semibold tracking-[-0.02em]">
-            {{ t(`mission.places.${p.id}.title`) }}
-          </h3>
-          <p class="mt-2 max-w-xl text-[0.9375rem] text-white/85">
-            {{ t(`mission.places.${p.id}.body`) }}
-          </p>
-        </figcaption>
-      </figure>
-    </li>
-  </ul>
+      </button>
+    </div>
+  </div>
 </template>

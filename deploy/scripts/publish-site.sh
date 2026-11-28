@@ -5,7 +5,11 @@
 #   1. hashed build files (assets/) are added next to the old ones, never replaced;
 #   2. every other file is copied under a temporary name, then renamed into place
 #      (a rename is atomic, so a request sees the old file or the new one, never half);
-#   3. index.html goes last, so it only points at files that are already there.
+#   3. index.html goes after them, so it only points at files that are already there;
+#   4. sw.js (the installed app's service worker) goes last of all. It lists the
+#      version of index.html to keep on the phone, so a phone that checks for an
+#      update in the middle of a deploy gets the old worker and the old page, or the
+#      new worker and the new page, never the new list with the old page.
 # Old hashed files stay for 30 days, for tabs opened before a deploy.
 set -eu
 SRC=/dist
@@ -21,13 +25,17 @@ find assets -type f | while read -r f; do
   mv -f "$DST/$f.next" "$DST/$f"
 done
 
-find . -type f ! -path './assets/*' ! -path ./index.html | while read -r f; do
+find . -type f ! -path './assets/*' ! -path ./index.html ! -path ./sw.js | while read -r f; do
   mkdir -p "$DST/$(dirname "$f")"
   cp "$f" "$DST/$f.next"
   mv -f "$DST/$f.next" "$DST/$f"
 done
 cp index.html "$DST/index.html.next"
 mv -f "$DST/index.html.next" "$DST/index.html"
+if [ -f sw.js ]; then
+  cp sw.js "$DST/sw.js.next"
+  mv -f "$DST/sw.js.next" "$DST/sw.js"
+fi
 
 find "$DST/assets" -type f -mtime +30 -delete
 echo "site published ($(find "$DST/assets" -type f | wc -l) hashed files kept)"

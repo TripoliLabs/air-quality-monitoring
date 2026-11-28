@@ -118,3 +118,31 @@ language. To use another tile server, set `VITE_MAP_STYLE_LIGHT` and
 ## Known limits
 
 - Sensor names come from the API in one language only.
+
+## The site as an app
+
+The site can be put on a phone's home screen and then opens full screen, like an app
+(`vite-plugin-pwa`, configured in `vite.config.ts`).
+
+- **Installing.** Chrome, Edge and Samsung Internet offer their own install dialog; the
+  "Install the app" link in the footer, and a one-time card on phones, open it. iPhones
+  and Firefox have no such dialog, so the same link opens a short guide for the browser
+  in hand (`src/lib/install-guide.ts`). Once installed, or once closed, the card is gone.
+- **What is kept on the phone.** Installing downloads the shell only: the page, the code
+  and styles of every screen, two fonts (about 600 kB, 260 kB compressed). The map
+  library, the charts, the pictures and map tiles are kept the first time a screen uses
+  them. The white paper is never kept.
+- **Readings are never cached.** `/api/*` and `/socket.io/*` always go to the network, so
+  a stale number can never look live. Offline, saved pages open, a line under the header
+  says so, and data pages show their usual "could not load" state.
+- **Updates.** A new version downloads in the background and waits. It is applied at once
+  if the reader has only just opened the app or is looking away; someone who has typed
+  something is asked first ("Update now / Later") and never reloaded
+  (`src/components/UpdateToast.vue`). The app asks the server for a new version every
+  hour and each time it comes back to the front.
+- **Icons and startup pictures** are drawn from the mark by
+  `python3 scripts/make-icons.py` (needs Pillow) into `public/icons`, `public/splash`
+  and `public/apple-touch-icon.png`. Run it after changing the mark and commit the PNGs.
+  The iPhone screen list lives in that script and in `SPLASH_SCREENS` in `vite.config.ts`.
+- **Testing it.** The service worker is only built by `pnpm build`; `pnpm dev` has none.
+  Serve `dist` over `http://localhost` (a secure context) to try it.
