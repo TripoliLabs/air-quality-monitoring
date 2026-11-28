@@ -101,6 +101,10 @@ static EspHal s_hal(AQ_LORA_PIN_SCK, AQ_LORA_PIN_MISO, AQ_LORA_PIN_MOSI, AQ_LORA
                     AQ_LORA_SPI_HZ);
 static SX1276 s_radio =
     new Module(&s_hal, AQ_LORA_PIN_CS, AQ_LORA_PIN_DIO0, AQ_LORA_PIN_RST, AQ_LORA_PIN_DIO1);
+#ifndef AQ_LORA_TX_POWER_DBM
+#define AQ_LORA_TX_POWER_DBM 12 /* conducted; ~14 dBm e.i.r.p. with the stock antenna */
+#endif
+
 static LoRaWANNode s_node(&s_radio, &EU868);
 
 /* LoRaWAN state persisted across deep sleep in RTC RAM, so we do NOT re-join on
@@ -158,6 +162,14 @@ static int lorawan_join(void) {
     if (state != RADIOLIB_LORAWAN_NEW_SESSION && state != RADIOLIB_LORAWAN_SESSION_RESTORED) {
         ESP_LOGE(TAG, "OTAA join failed: %d", state);
         return -1;
+    }
+
+    /* Lebanon's TRA allows 25 mW e.i.r.p. (14 dBm) in 863-870 MHz (TRATS013), below
+     * the EU868 plan's 16 dBm default. 12 dBm at the radio plus the stock antenna's
+     * ~2 dBi stays within it. Re-applied every wake, since ADR can raise it. */
+    const int16_t power = s_node.setTxPower(AQ_LORA_TX_POWER_DBM);
+    if (power != RADIOLIB_ERR_NONE) {
+        ESP_LOGW(TAG, "setTxPower(%d) failed: %d", AQ_LORA_TX_POWER_DBM, power);
     }
     if (state == RADIOLIB_LORAWAN_NEW_SESSION) {
         ESP_LOGI(TAG, "new OTAA join");

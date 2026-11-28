@@ -134,6 +134,16 @@ Two pins to avoid for power:
 The MiniBoost draws roughly 170 mA from the 3.3 V rail while the PMS7003's fan
 runs (about 100 mA at 5 V); to be measured on the bench.
 
+## Radio power (Lebanon)
+
+Lebanon's TRA specification for short-range devices (TRATS013) allows 25 mW
+e.i.r.p. (14 dBm) across most of 863–870 MHz, less than the 16 dBm the EU868
+plan permits. The node sets its transmit power to 12 dBm at every wake
+(`AQ_LORA_TX_POWER_DBM`), which with the T-Beam's stock antenna (about 2 dBi)
+stays within 14 dBm e.i.r.p. Re-check this if a higher-gain antenna is fitted.
+The TRA's published notes on duty cycle and licensing for this band are
+incomplete; keep the EU868 1% duty cycle, which the firmware already respects.
+
 ## Running without sensors
 
 A node whose sensors have all failed, or a bench board with none wired, still
