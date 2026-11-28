@@ -164,6 +164,15 @@ Then check:
   and the devices;
 - readings arrive: `dc logs -f ingestion` (see below).
 
+Then give the API a ChirpStack API key, so it can send config commands to the nodes:
+
+1. In ChirpStack's UI (through the tunnel), open *API keys* and add one; copy the token
+   (it is shown only once).
+2. Put it in `/opt/atrigrid/.env` as `CHIRPSTACK_API_TOKEN='…'`
+   (`sudo -iu deploy nano /opt/atrigrid/.env`).
+3. Redeploy (run the workflow again) so the API picks it up. Until then
+   `POST /api/sensors/:id/config` answers 502 and the command is kept as `failed`.
+
 ## Operating it
 
 On the server, as `admin`:
