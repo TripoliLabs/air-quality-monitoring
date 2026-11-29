@@ -15,7 +15,26 @@ const tileLat = (y: number, z: number): number => {
   return (180 / Math.PI) * Math.atan(Math.sinh(n));
 };
 
-/** One tile's pixels (RGBA). Outside the pack the ground is taken as sea level. */
+/** How far past the edge of the pack the drawn ground takes to settle to sea level. */
+export const DEM_FADE_M = 3000;
+
+/**
+ * Ground height for drawing. Inside the pack it is the real ground. Past the
+ * edge there is no data, so the edge height eases down to sea level over
+ * DEM_FADE_M; a straight drop would draw a wall around the pack.
+ */
+export function displayGround(pack: TerrainPack, lat: number, lon: number): number {
+  if (pack.contains(lat, lon)) return pack.groundAt(lat, lon);
+  const { south, west, north, east } = pack.header.bbox;
+  const dLat = Math.max(south - lat, lat - north, 0) * 110_540;
+  const dLon = Math.max(west - lon, lon - east, 0) * 111_320 * Math.cos((lat * Math.PI) / 180);
+  const t = Math.hypot(dLat, dLon) / DEM_FADE_M;
+  if (t >= 1) return 0;
+  // groundAt holds the nearest edge value for points outside the pack.
+  return pack.groundAt(lat, lon) * (1 - t * t * (3 - 2 * t));
+}
+
+/** One tile's pixels (RGBA), from displayGround. */
 export function demTilePixels(
   pack: TerrainPack,
   z: number,
@@ -29,7 +48,7 @@ export function demTilePixels(
   for (let j = 0; j < size; j++) {
     const lat = tileLat(y + (j + 0.5) / size, z);
     for (let i = 0; i < size; i++) {
-      const height = pack.contains(lat, lons[i]) ? pack.groundAt(lat, lons[i]) : 0;
+      const height = displayGround(pack, lat, lons[i]);
       const v = Math.max(0, Math.min(65535.99, height + 32768));
       const whole = Math.floor(v);
       const o = (j * size + i) * 4;

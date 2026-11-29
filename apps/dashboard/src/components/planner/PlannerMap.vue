@@ -25,7 +25,7 @@ import {
   COVER_WEAK,
   type CoverageGrid,
 } from '../../lib/planner/coverage';
-import { demTilePng } from '../../lib/planner/dem-tiles';
+import { DEM_FADE_M, demTilePng } from '../../lib/planner/dem-tiles';
 import type { TerrainPack } from '../../lib/planner/terrain';
 import type { Site, Verdict } from '../../lib/planner/types';
 
@@ -84,6 +84,9 @@ const VERDICT_COLOR: Record<Verdict, string> = {
 
 const { theme, isDark } = useTheme();
 setWorkerUrl(workerUrl);
+
+/** The fade past the pack, in degrees, with room to spare (a degree is at least 90 km here). */
+const DEM_MARGIN_DEG = (DEM_FADE_M / 90_000) * 1.2;
 
 // One protocol for the whole app; it serves whichever pack the open planner uses.
 let servedPack: TerrainPack | null = null;
@@ -162,7 +165,13 @@ function decorate(m: MapLibreMap): void {
     encoding: 'terrarium' as const,
     minzoom: 9,
     maxzoom: 13,
-    bounds: [box.west, box.south, box.east, box.north] as [number, number, number, number],
+    // A margin past the pack, where the drawn ground eases down to sea level.
+    bounds: [
+      box.west - DEM_MARGIN_DEG,
+      box.south - DEM_MARGIN_DEG,
+      box.east + DEM_MARGIN_DEG,
+      box.north + DEM_MARGIN_DEG,
+    ] as [number, number, number, number],
   };
   // Two sources: sharing one between terrain and hillshade makes the shading flicker.
   m.addSource('planner-dem', dem);
@@ -220,6 +229,39 @@ function decorate(m: MapLibreMap): void {
           ? ['interpolate', ['linear'], ['get', 'h'], 0, '#2a4656', 15, '#4f7488', 40, '#9cc3d6']
           : ['interpolate', ['linear'], ['get', 'h'], 0, '#f1ede6', 15, '#cdbfa9', 40, '#8a765a'],
         'fill-extrusion-opacity': 0.9,
+      },
+    },
+    firstLabel,
+  );
+
+  // A quiet outline of the area the heights and buildings cover.
+  m.addSource('planner-area', {
+    type: 'geojson',
+    data: {
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [box.west, box.south],
+          [box.east, box.south],
+          [box.east, box.north],
+          [box.west, box.north],
+          [box.west, box.south],
+        ],
+      },
+    },
+  });
+  m.addLayer(
+    {
+      id: 'planner-area',
+      type: 'line',
+      source: 'planner-area',
+      paint: {
+        'line-color': isDark.value ? '#9cc3d6' : '#3d5566',
+        'line-width': 1.25,
+        'line-opacity': 0.6,
+        'line-dasharray': [3, 3],
       },
     },
     firstLabel,

@@ -6,7 +6,7 @@ import {
   COVER_NO_LINK,
   COVER_NONE,
 } from '../src/lib/planner/coverage';
-import { demTilePixels, encodePng } from '../src/lib/planner/dem-tiles';
+import { DEM_FADE_M, demTilePixels, displayGround, encodePng } from '../src/lib/planner/dem-tiles';
 import { analyzePath, eirpDbm, linkBudget } from '../src/lib/planner/link';
 import { analyzePlan } from '../src/lib/planner/plan';
 import {
@@ -428,7 +428,7 @@ describe('suggestions', () => {
 });
 
 describe('terrain tiles for the map', () => {
-  it('encodes the ground height of each pixel, and sea level outside the pack', () => {
+  it('encodes the ground height of each pixel, and sea level far outside the pack', () => {
     const pack = makePack(() => 123.5);
     // Zoom 13 tile over the middle of the test square (lat 34.41, lon 35.81).
     const z = 13;
@@ -442,11 +442,30 @@ describe('terrain tiles for the map', () => {
       pixels[o] * 256 + pixels[o + 1] + pixels[o + 2] / 256 - 32768;
     const heights = new Set<number>();
     for (let o = 0; o < pixels.length; o += 4) heights.add(Math.round(height(o) * 10) / 10);
-    expect([...heights].sort()).toEqual([0, 123.5]);
+    // Inside the pack every pixel is the ground; past its edge the height eases down.
+    expect(Math.max(...heights)).toBe(123.5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(0);
     expect(pixels[3]).toBe(255);
     // A tile far away is all sea level.
     const far = demTilePixels(pack, z, x + 50, y);
     expect(far[0] * 256 + far[1] + far[2] / 256 - 32768).toBe(0);
+  });
+
+  it('eases the drawn ground down past the edge of the pack, with no wall', () => {
+    const pack = makePack(() => 400);
+    const { north, east } = pack.header.bbox;
+    const lat = north - 0.001;
+    const metresPerDegree = 111_320 * Math.cos((lat * Math.PI) / 180);
+    const at = (metres: number): number =>
+      displayGround(pack, lat, east + metres / metresPerDegree);
+    expect(at(-50)).toBeCloseTo(400, 5);
+    // Just outside is almost the edge height, not a drop to zero.
+    expect(at(20)).toBeGreaterThan(399);
+    expect(at(DEM_FADE_M / 2)).toBeCloseTo(200, 0);
+    expect(at(DEM_FADE_M)).toBe(0);
+    expect(at(DEM_FADE_M * 3)).toBe(0);
+    // Never steeper than a hillside: at most 1 m down per 4 m out.
+    for (let m = 0; m < DEM_FADE_M; m += 50) expect(at(m) - at(m + 50)).toBeLessThan(12.5);
   });
 
   it('writes the tile as a PNG that holds every pixel exactly', async () => {

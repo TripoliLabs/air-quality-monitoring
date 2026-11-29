@@ -1243,6 +1243,10 @@ onBeforeUnmount(() => {
               />
               {{ t(`planner.verdict.${v}`) }}
             </li>
+            <li class="flex items-center gap-1.5">
+              <span class="inline-block w-4 border-t border-dashed border-ink-2" />
+              {{ t('planner.view.area') }}
+            </li>
           </ul>
         </div>
 

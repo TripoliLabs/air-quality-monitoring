@@ -783,6 +783,7 @@ export default {
     },
     view: {
       threeD: 'ثلاثي الأبعاد',
+      area: 'المنطقة التي لها بيانات ارتفاع',
       buildings: 'المباني',
     },
     hover: {
