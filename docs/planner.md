@@ -74,7 +74,11 @@ command-line tool reads it from there.
   move it.
 - **Select a site** to open its panel: name, antenna height, and whether that height
   is measured from the ground (a pole, a wall, a balcony) or from the roof of the
-  building under it.
+  building under it. On a building, **Where on the building** sets both in one step:
+  street level, a floor (3.2 m each), or the roof on a 3 m mast.
+- **In 3D a marker stands at its antenna's height.** A gateway on a roof sits on top
+  of the building, with a thin stem down to its spot on the ground and its height
+  above the street written on it. A node shows its height when picked or pointed at.
 - **A node's colour** is its best link: green good, amber weak, red none.
 - **Select a node** to see its link to every gateway. The strip under the map opens
   into a cross-section of the path; it stays open or closed as you left it.
@@ -100,11 +104,20 @@ command-line tool reads it from there.
 
 ### Suggestions
 
-- **Suggest gateway sites** tries the highest rooftop in every block. With nodes in
-  the plan it looks within 2.5 km of them and picks the roofs that reach the most
-  nodes. With no nodes yet it judges street points in the part of the map you are
-  looking at. Each further suggestion is the roof that adds the most to the ones
-  before it.
+- **Gateways** tries the highest rooftop in every block. With nodes in the plan it
+  looks within 2.5 km of them and picks the roofs that reach the most nodes. With no
+  nodes yet it judges street points in the part of the map you are looking at. Each
+  further suggestion is the roof that adds the most to the ones before it.
+- **Nodes** needs at least one gateway. It finds street spots with a good link, at
+  least the chosen distance apart (500 m unless changed) and at least 100 m from a
+  gateway, starting near the gateways and working outwards. It spreads nodes evenly
+  over what the gateways reach. It knows nothing of traffic or industry: which
+  streets matter is for people to decide.
+- **Add one, several, or all.** Adding a suggestion leaves the others in place.
+- **The same plan and the same area give the same answer every time.** The dashed
+  box on the map shows the area that was searched. For gateways with no nodes placed,
+  that area follows the map view, lined up on a 600 m grid, so a small pan or zoom
+  does not change the answer but a different part of the city does.
 - **Find a better spot**, on a node, looks within 80 m for a place with a better link
   and tells you if raising the antenna (up to 15 m) would fix it.
 
@@ -225,6 +238,7 @@ node scripts/planner/cli.mts help
 | `analyze <plan>` | Every node against every gateway |
 | `link <plan> <gateway> <node>` | One link in detail |
 | `suggest-gateways <plan> [--count 3] [--area S,W,N,E] [--apply]` | Best rooftops |
+| `suggest-nodes <plan> [--count 5] [--spacing 500] [--apply]` | New node sites with a good link, spaced apart |
 | `suggest-node <plan> <node> [--apply]` | A better spot or height |
 | `point <lat> <lon>` | Ground and building height there |
 | `add`, `move`, `set`, `remove`, `radio` | Change a plan |

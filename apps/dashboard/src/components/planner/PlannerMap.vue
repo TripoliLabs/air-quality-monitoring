@@ -10,6 +10,7 @@ import {
   type ImageSource,
   Map as MapLibreMap,
   Marker,
+  MercatorCoordinate,
   NavigationControl,
   ScaleControl,
   setWorkerUrl,
@@ -43,6 +44,16 @@ export interface Ghost {
   lat: number;
   lon: number;
   label: string;
+  kind: 'gateway' | 'node';
+  /** What the marker shows: the suggestion's number. */
+  mark: string;
+}
+
+export interface MapArea {
+  south: number;
+  west: number;
+  north: number;
+  east: number;
 }
 
 export interface Hover {
@@ -69,6 +80,10 @@ const props = defineProps<{
   /** Colour the ground by height and draw contour lines. */
   showRelief: boolean;
   labels: { gateway: string; node: string };
+  /** A height in metres as text, for the tag on a raised marker. */
+  heightLabel: (metres: number) => string;
+  /** The area a suggestion searched, outlined while its results show. */
+  searched: MapArea | null;
 }>();
 
 const emit = defineEmits<{
@@ -151,6 +166,37 @@ async function loadBuildings(): Promise<void> {
   } catch {
     // The map still works without the 3D buildings; the calculation does not use this file.
   }
+}
+
+function searchedFeature(): GeoData {
+  const a = props.searched;
+  return {
+    type: 'FeatureCollection',
+    features: a
+      ? [
+          {
+            type: 'Feature',
+            properties: {},
+            geometry: {
+              type: 'LineString',
+              coordinates: [
+                [a.west, a.south],
+                [a.east, a.south],
+                [a.east, a.north],
+                [a.west, a.north],
+                [a.west, a.south],
+              ],
+            },
+          },
+        ]
+      : [],
+  };
+}
+
+function applySearched(): void {
+  const m = map.value;
+  if (m && styleReady)
+    (m.getSource('planner-searched') as GeoJSONSource)?.setData(searchedFeature());
 }
 
 function linkFeatures(): GeoData {
@@ -366,6 +412,31 @@ function decorate(m: MapLibreMap): void {
     firstLabel,
   );
 
+  // Draws nothing. The map tells a custom layer how it projects each frame, and
+  // that is what lifts the markers to their height on the screen.
+  m.addLayer({
+    id: 'planner-lift',
+    type: 'custom',
+    renderingMode: '3d',
+    render: (_gl, args) => {
+      liftMatrix = args.defaultProjectionData.mainMatrix;
+      liftMarkers();
+    },
+  });
+
+  m.addSource('planner-searched', { type: 'geojson', data: searchedFeature() });
+  m.addLayer({
+    id: 'planner-searched',
+    type: 'line',
+    source: 'planner-searched',
+    paint: {
+      'line-color': isDark.value ? '#63c7e3' : '#0a6788',
+      'line-width': 1.5,
+      'line-opacity': 0.8,
+      'line-dasharray': [2, 2],
+    },
+  });
+
   m.addSource('planner-links', { type: 'geojson', data: linkFeatures() });
   m.addLayer({
     id: 'planner-links',
@@ -441,7 +512,72 @@ function markerElement(): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
   el.className = 'planner-site';
+  // The stem runs from the marker down to its spot on the ground; the foot marks that spot.
+  for (const part of ['stem', 'foot', 'mark', 'tag']) {
+    const span = document.createElement('span');
+    span.className = `planner-site-${part}`;
+    span.setAttribute('aria-hidden', 'true');
+    el.appendChild(span);
+  }
   return el;
+}
+
+// The map's own projection, handed over each time it draws (see the 'planner-lift' layer).
+let liftMatrix: ArrayLike<number> | null = null;
+
+/** Height of a site's antenna above the street, metres. */
+function aboveStreet(site: Site): number {
+  return site.heightM + (site.mount === 'roof' ? props.pack.buildingAt(site.lat, site.lon) : 0);
+}
+
+/**
+ * Lifts every marker to its antenna's height on the screen. A marker is an
+ * HTML element pinned to the ground point, so the lift is an offset in pixels:
+ * the difference between where the ground point and the point above it land.
+ */
+function liftMarkers(): void {
+  const m = map.value;
+  if (!m) return;
+  const matrix = liftMatrix;
+  if (!matrix) return;
+  const width = m.getContainer().clientWidth;
+  const height = m.getContainer().clientHeight;
+  const onScreen = (lon: number, lat: number, altitude: number): [number, number] | null => {
+    const c = MercatorCoordinate.fromLngLat([lon, lat], altitude);
+    const x = matrix[0] * c.x + matrix[4] * c.y + matrix[8] * c.z + matrix[12];
+    const y = matrix[1] * c.x + matrix[5] * c.y + matrix[9] * c.z + matrix[13];
+    const w = matrix[3] * c.x + matrix[7] * c.y + matrix[11] * c.z + matrix[15];
+    return w > 0 ? [((x / w + 1) / 2) * width, ((1 - y / w) / 2) * height] : null;
+  };
+  for (const site of props.sites) {
+    const marker = markers.get(site.id);
+    if (!marker) continue;
+    let dx = 0;
+    let dy = 0;
+    // Flat view: buildings are drawn flat too, so nothing is lifted.
+    if (props.threeD) {
+      const ground = props.pack.groundAt(site.lat, site.lon);
+      const foot = onScreen(site.lon, site.lat, ground);
+      const head = onScreen(site.lon, site.lat, ground + aboveStreet(site));
+      if (foot && head) {
+        dx = head[0] - foot[0];
+        dy = head[1] - foot[1];
+      }
+    }
+    const before = marker.getOffset();
+    if (Math.abs(before.x - dx) > 0.25 || Math.abs(before.y - dy) > 0.25)
+      marker.setOffset([dx, dy]);
+    const el = marker.getElement();
+    const length = Math.hypot(dx, dy);
+    el.style.setProperty('--stem', `${length.toFixed(1)}px`);
+    el.style.setProperty('--stem-angle', `${Math.atan2(-dy, -dx).toFixed(4)}rad`);
+    el.style.setProperty('--foot-x', `${(-dx).toFixed(1)}px`);
+    el.style.setProperty('--foot-y', `${(-dy).toFixed(1)}px`);
+    // The height tag shows for anything well above the street; the stem only once it
+    // reaches clear of the marker itself.
+    el.dataset.raised = String(props.threeD && aboveStreet(site) >= 5);
+    el.dataset.stem = String(length > (site.kind === 'gateway' ? 24 : 18));
+  }
 }
 
 function paintMarker(el: HTMLElement, site: Site): void {
@@ -457,7 +593,11 @@ function paintMarker(el: HTMLElement, site: Site): void {
     'aria-label',
     `${site.kind === 'gateway' ? props.labels.gateway : props.labels.node}: ${site.name}`,
   );
-  el.textContent = site.kind === 'gateway' ? '▲' : '';
+  (el.querySelector('.planner-site-mark') as HTMLElement).textContent =
+    site.kind === 'gateway' ? '▲' : '';
+  (el.querySelector('.planner-site-tag') as HTMLElement).textContent = props.heightLabel(
+    aboveStreet(site),
+  );
 }
 
 function syncMarkers(): void {
@@ -495,6 +635,8 @@ function syncMarkers(): void {
       markers.delete(id);
     }
   }
+  liftMarkers();
+  m.triggerRepaint();
 }
 
 function syncGhosts(): void {
@@ -505,7 +647,8 @@ function syncGhosts(): void {
     const el = document.createElement('button');
     el.type = 'button';
     el.className = 'planner-ghost';
-    el.textContent = String(index + 1);
+    el.dataset.kind = ghost.kind;
+    el.textContent = ghost.mark;
     el.title = ghost.label;
     el.setAttribute('aria-label', ghost.label);
     el.addEventListener('click', (event) => {
@@ -594,7 +737,14 @@ watch(
   { deep: true },
 );
 watch(() => props.coverage, applyCoverage);
-watch(() => [props.threeD, props.showBuildings, props.showRelief], applyView);
+watch(
+  () => [props.threeD, props.showBuildings, props.showRelief],
+  () => {
+    applyView();
+    liftMarkers();
+  },
+);
+watch(() => props.searched, applySearched);
 watch(
   () => props.mode,
   (mode) => {
@@ -643,6 +793,11 @@ defineExpose({
 <style>
 .planner-site {
   --site: var(--ink-3);
+  --stem: 0px;
+  --stem-angle: 0rad;
+  --foot-x: 0px;
+  --foot-y: 0px;
+  position: relative;
   display: grid;
   place-items: center;
   width: 20px;
@@ -672,6 +827,65 @@ defineExpose({
   outline: 3px solid var(--brand);
   outline-offset: 2px;
 }
+.planner-site-mark {
+  position: relative;
+}
+/* From the middle of the marker down to its spot on the ground. */
+.planner-site-stem {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: var(--stem);
+  height: 3px;
+  margin-top: -1.5px;
+  transform-origin: 0 50%;
+  transform: rotate(var(--stem-angle));
+  background: var(--site);
+  box-shadow: 0 0 0 1px var(--surface);
+  pointer-events: none;
+}
+.planner-site-foot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  transform: translate(var(--foot-x), var(--foot-y));
+  border-radius: 999px;
+  border: 1.5px solid var(--surface);
+  background: var(--site);
+  pointer-events: none;
+}
+.planner-site-tag {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 5px);
+  transform: translateX(-50%);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  display: none;
+}
+.planner-site:not([data-stem='true']) .planner-site-stem,
+.planner-site:not([data-stem='true']) .planner-site-foot {
+  display: none;
+}
+/* The height shows on every raised gateway, and on a node when it is picked or pointed at. */
+.planner-site[data-raised='true'][data-kind='gateway'] .planner-site-tag,
+.planner-site[data-raised='true'][data-selected='true'] .planner-site-tag,
+.planner-site[data-raised='true']:hover .planner-site-tag {
+  display: block;
+}
 .planner-ghost {
   display: grid;
   place-items: center;
@@ -685,5 +899,11 @@ defineExpose({
   font-weight: 600;
   cursor: pointer;
   padding: 0;
+}
+.planner-ghost[data-kind='node'] {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  font-size: 11px;
 }
 </style>
