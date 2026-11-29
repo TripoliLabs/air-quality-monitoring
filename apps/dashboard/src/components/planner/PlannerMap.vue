@@ -25,7 +25,9 @@ import {
   COVER_WEAK,
   type CoverageGrid,
 } from '../../lib/planner/coverage';
+import { contourLines } from '../../lib/planner/contours';
 import { DEM_FADE_M, demTilePng } from '../../lib/planner/dem-tiles';
+import { RELIEF_DARK, RELIEF_LIGHT } from '../../lib/planner/relief';
 import type { TerrainPack } from '../../lib/planner/terrain';
 import type { Site, Verdict } from '../../lib/planner/types';
 
@@ -64,6 +66,8 @@ const props = defineProps<{
   coverage: CoverageGrid | null;
   threeD: boolean;
   showBuildings: boolean;
+  /** Colour the ground by height and draw contour lines. */
+  showRelief: boolean;
   labels: { gateway: string; node: string };
 }>();
 
@@ -104,6 +108,25 @@ function serveTerrain(pack: TerrainPack): void {
 
 /** GeoJSON as the map takes it. */
 type GeoData = Exclude<Parameters<GeoJSONSource['setData']>[0], string>;
+
+// Worked out once per pack; switching the theme redraws the style but not these.
+let contourData: { pack: TerrainPack; data: GeoData } | null = null;
+function contours(): GeoData {
+  if (contourData?.pack !== props.pack) {
+    contourData = {
+      pack: props.pack,
+      data: {
+        type: 'FeatureCollection',
+        features: contourLines(props.pack).map((line) => ({
+          type: 'Feature',
+          properties: { level: line.level, rank: line.rank },
+          geometry: { type: 'LineString', coordinates: line.points },
+        })),
+      },
+    };
+  }
+  return contourData.data;
+}
 
 const container = ref<HTMLDivElement | null>(null);
 const map = shallowRef<MapLibreMap | null>(null);
@@ -151,6 +174,15 @@ function linkFeatures(): GeoData {
 function decorate(m: MapLibreMap): void {
   const box = props.pack.header.bbox;
   const firstLabel = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+  // Under the streets, so the height colours tint the land and not the road network.
+  const firstRoad =
+    m
+      .getStyle()
+      .layers.find(
+        (l) =>
+          'source-layer' in l &&
+          ['waterway', 'transportation', 'aeroway'].includes(String(l['source-layer'])),
+      )?.id ?? firstLabel;
 
   // The basemap's own flat buildings would fight with ours.
   for (const layer of m.getStyle().layers) {
@@ -176,13 +208,35 @@ function decorate(m: MapLibreMap): void {
   // Two sources: sharing one between terrain and hillshade makes the shading flicker.
   m.addSource('planner-dem', dem);
   m.addSource('planner-hillshade', dem);
+  // Ground height as colour, under the shading. Sea level stays clear so the sea keeps its own colour.
+  const ramp = isDark.value ? RELIEF_DARK : RELIEF_LIGHT;
+  m.addSource('planner-relief', dem);
+  m.addLayer(
+    {
+      id: 'planner-relief',
+      type: 'color-relief',
+      source: 'planner-relief',
+      paint: {
+        'color-relief-opacity': isDark.value ? 0.55 : 0.6,
+        'color-relief-color': [
+          'interpolate',
+          ['linear'],
+          ['elevation'],
+          0,
+          'rgba(0, 0, 0, 0)',
+          ...ramp.flatMap((stop) => [stop.m, stop.color]),
+        ],
+      },
+    },
+    firstRoad,
+  );
   m.addLayer(
     {
       id: 'planner-hillshade',
       type: 'hillshade',
       source: 'planner-hillshade',
       paint: {
-        'hillshade-exaggeration': 0.45,
+        'hillshade-exaggeration': 0.6,
         'hillshade-shadow-color': isDark.value ? '#000814' : '#3d5566',
         'hillshade-highlight-color': isDark.value ? '#35576b' : '#ffffff',
       },
@@ -233,6 +287,51 @@ function decorate(m: MapLibreMap): void {
     },
     firstLabel,
   );
+
+  // Contour lines: every 10 m close in, every 50 m further out, every 100 m from afar.
+  const font = m
+    .getStyle()
+    .layers.map((l) => (l.type === 'symbol' ? l.layout?.['text-font'] : undefined))
+    .find((f): f is string[] => Array.isArray(f));
+  const contourColor = isDark.value ? '#e9d9c0' : '#5a4632';
+  const inView = ['>=', ['get', 'rank'], ['step', ['zoom'], 2, 11.5, 1, 13, 0]] as never;
+  m.addSource('planner-contours', { type: 'geojson', data: contours() });
+  m.addLayer(
+    {
+      id: 'planner-contours',
+      type: 'line',
+      source: 'planner-contours',
+      filter: inView,
+      paint: {
+        'line-color': contourColor,
+        'line-width': ['match', ['get', 'rank'], 2, 1.4, 1, 1, 0.7],
+        'line-opacity': ['match', ['get', 'rank'], 2, 0.7, 1, 0.5, 0.38],
+      },
+    },
+    firstLabel,
+  );
+  if (font) {
+    m.addLayer({
+      id: 'planner-contour-labels',
+      type: 'symbol',
+      source: 'planner-contours',
+      filter: ['>=', ['get', 'rank'], ['step', ['zoom'], 2, 13, 1]] as never,
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 420,
+        'text-field': ['concat', ['to-string', ['get', 'level']], ' m'],
+        'text-font': font,
+        'text-size': 11,
+        'text-max-angle': 30,
+      },
+      paint: {
+        'text-color': contourColor,
+        'text-halo-color': isDark.value ? '#0e2330' : '#ffffff',
+        'text-halo-width': 1.4,
+        'text-opacity': 0.85,
+      },
+    });
+  }
 
   // A quiet outline of the area the heights and buildings cover.
   m.addSource('planner-area', {
@@ -295,6 +394,9 @@ function applyView(): void {
   m.easeTo({ pitch: props.threeD ? 55 : 0, duration: 500 });
   m.setLayoutProperty('planner-buildings', 'visibility', props.showBuildings ? 'visible' : 'none');
   m.setPaintProperty('planner-buildings', 'fill-extrusion-height', props.threeD ? ['get', 'h'] : 0);
+  const relief = props.showRelief ? 'visible' : 'none';
+  for (const id of ['planner-relief', 'planner-contours', 'planner-contour-labels'])
+    if (m.getLayer(id)) m.setLayoutProperty(id, 'visibility', relief);
 }
 
 const COVER_RGBA: Record<number, [number, number, number, number]> = {
@@ -492,7 +594,7 @@ watch(
   { deep: true },
 );
 watch(() => props.coverage, applyCoverage);
-watch(() => [props.threeD, props.showBuildings], applyView);
+watch(() => [props.threeD, props.showBuildings, props.showRelief], applyView);
 watch(
   () => props.mode,
   (mode) => {

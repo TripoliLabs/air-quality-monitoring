@@ -632,6 +632,7 @@ export default {
     signedInEditor: 'دخلت باسم {name}. يمكنك تعديل الخطط.',
     signedInViewer: 'دخلت باسم {name}. يمكنك الاطّلاع على الخطط من دون تعديلها.',
     signOut: 'تسجيل الخروج',
+    readOnly: 'للعرض فقط',
     readOnlyViewer: 'مفتاحك يتيح الاطّلاع على هذه الخطة من دون تعديلها.',
     readOnlyPublic: 'أنت تطّلع على خطة مشتركة. الفريق وحده يستطيع تعديلها.',
     export: 'تنزيل الخطة كملف',
@@ -665,6 +666,9 @@ export default {
     },
     save: {
       save: 'حفظ',
+      key: 'حفظ (Ctrl+S)',
+      savedShort: 'محفوظة',
+      unsavedShort: 'تغييرات غير محفوظة',
       saving: 'جارٍ الحفظ',
       unsaved: 'لديك تعديلات لم تُحفظ.',
       saved: 'حفظها {name}، {when}',
@@ -674,6 +678,20 @@ export default {
       keepMine: 'حفظ تعديلاتي كنسخة',
       takeTheirs: 'ترك تعديلاتي وتحميل نسخته',
       copyName: '{name} (نسخة)',
+    },
+    edit: {
+      undo: 'تراجع',
+      undoKey: 'تراجع (Ctrl+Z)',
+      redo: 'إعادة',
+      redoKey: 'إعادة (Ctrl+Shift+Z)',
+      clear: 'مسح الكل',
+      more: 'المزيد',
+      removed: 'أُزيل: {name}.',
+      cleared: 'أُفرغت الخريطة: أُزيل {count}.',
+      remove: 'إزالة {name}',
+      removeKey: 'إزالة (مفتاح Delete)',
+      dismiss: 'إخفاء',
+      close: 'إغلاق',
     },
     summary: {
       title: 'الأجهزة',
@@ -692,11 +710,15 @@ export default {
     },
     tools: {
       title: 'أضف إلى الخريطة',
+      select: 'تحديد',
+      selectKey: 'تحديد وتحريك (V)',
+      key: { gateway: 'إضافة بوابات (G)', node: 'إضافة أجهزة (N)' },
+      done: 'تم',
       add: { gateway: 'إضافة بوابة', node: 'إضافة جهاز' },
       hint: 'اسحب العلامة لتحريكها. اخترها لتغيير ارتفاعها.',
       placing: {
-        gateway: 'انقر على الخريطة حيث تريد البوابة. اضغط Escape للإلغاء.',
-        node: 'انقر على الخريطة حيث تريد الجهاز. اضغط Escape للإلغاء.',
+        gateway: 'انقر على الخريطة لوضع بوابة. تابع النقر لإضافة المزيد.',
+        node: 'انقر على الخريطة لوضع جهاز. تابع النقر لإضافة المزيد.',
       },
     },
     suggest: {
@@ -758,7 +780,8 @@ export default {
     sites: {
       title: 'كل ما على الخريطة',
       empty: 'لم يوضع شيء بعد.',
-      emptyEditor: 'لم يوضع شيء بعد. أضف بوابة أو اطلب اقتراحًا.',
+      emptyEditor:
+        'لم يوضع شيء بعد. اختر «إضافة بوابة» أو «إضافة جهاز» فوق الخريطة ثم انقر حيث تريد.',
     },
     radio: {
       title: 'إعدادات الراديو',
@@ -783,6 +806,8 @@ export default {
     },
     view: {
       threeD: 'ثلاثي الأبعاد',
+      relief: 'التضاريس',
+      ground: 'الأرض',
       area: 'المنطقة التي لها بيانات ارتفاع',
       buildings: 'المباني',
     },
@@ -792,6 +817,7 @@ export default {
     },
     profile: {
       title: 'مقطع عرضي للوصلة',
+      empty: 'اختر جهازًا لترى الأرض والمباني بينه وبين بوابته.',
       heading: 'من {gateway} إلى {node}',
       distance: 'المسافة',
       height: 'الارتفاع عن سطح البحر',

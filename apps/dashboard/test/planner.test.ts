@@ -6,6 +6,7 @@ import {
   COVER_NO_LINK,
   COVER_NONE,
 } from '../src/lib/planner/coverage';
+import { contourLines } from '../src/lib/planner/contours';
 import { DEM_FADE_M, demTilePixels, displayGround, encodePng } from '../src/lib/planner/dem-tiles';
 import { analyzePath, eirpDbm, linkBudget } from '../src/lib/planner/link';
 import { analyzePlan } from '../src/lib/planner/plan';
@@ -495,5 +496,33 @@ describe('terrain tiles for the map', () => {
     }
     expect(back).toEqual([...pixels]);
     expect(String.fromCharCode(...png.subarray(png.length - 8, png.length - 4))).toBe('IEND');
+  });
+});
+
+describe('contour lines for the map', () => {
+  // A round hill, 200 m at the middle of the test square, falling 10 m per grid step.
+  const hill = makePack((row, col) => Math.max(0, 200 - 10 * Math.hypot(row - 20, col - 20)));
+
+  it('draws one closed ring per level around a round hill', () => {
+    const lines = contourLines(hill, { interval: 50, minPoints: 4 });
+    expect(lines.map((l) => l.level)).toEqual([50, 100, 150]);
+    expect(lines.map((l) => l.rank)).toEqual([1, 2, 1]);
+    for (const line of lines) {
+      expect(line.points[0]).toEqual(line.points[line.points.length - 1]);
+      // Every point of a ring stands at the ring's height, give or take the smoothing.
+      for (const [lon, lat] of line.points)
+        expect(Math.abs(hill.groundAt(lat, lon) - line.level)).toBeLessThan(6);
+    }
+    // Higher rings are smaller.
+    const span = (points: [number, number][]): number =>
+      Math.max(...points.map((p) => p[0])) - Math.min(...points.map((p) => p[0]));
+    expect(span(lines[0].points)).toBeGreaterThan(span(lines[1].points));
+    expect(span(lines[1].points)).toBeGreaterThan(span(lines[2].points));
+  });
+
+  it('draws nothing on flat ground and skips sea level', () => {
+    expect(contourLines(makePack(() => 37))).toEqual([]);
+    const shore = makePack((_row, col) => col - 20);
+    expect(contourLines(shore, { minPoints: 2 }).every((l) => l.level > 0)).toBe(true);
   });
 });

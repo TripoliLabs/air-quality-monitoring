@@ -633,6 +633,7 @@ export default {
     signedInEditor: 'Signed in as {name}. You can change plans.',
     signedInViewer: 'Signed in as {name}. You can look at plans but not change them.',
     signOut: 'Sign out',
+    readOnly: 'View only',
     readOnlyViewer: 'Your access key can look at this plan but not change it.',
     readOnlyPublic: 'You are looking at a shared plan. Only the team can change it.',
     export: 'Download the plan as a file',
@@ -650,7 +651,7 @@ export default {
       newLabel: 'Name of the new plan',
       newPlaceholder: 'Name a new plan',
       create: 'Create plan',
-      counts: '{gateways} gateways, {nodes} nodes',
+      counts: 'Gateways: {gateways}, nodes: {nodes}',
       saved: 'Saved {when} by {name}',
       notFound: 'This plan does not exist, or it is not shared.',
       back: 'All plans',
@@ -666,6 +667,9 @@ export default {
     },
     save: {
       save: 'Save',
+      key: 'Save (Ctrl+S)',
+      savedShort: 'Saved',
+      unsavedShort: 'Unsaved changes',
       saving: 'Saving',
       unsaved: 'You have changes that are not saved.',
       saved: 'Saved by {name}, {when}',
@@ -676,6 +680,20 @@ export default {
       keepMine: 'Save mine as a copy',
       takeTheirs: 'Drop mine, load theirs',
       copyName: '{name} (copy)',
+    },
+    edit: {
+      undo: 'Undo',
+      undoKey: 'Undo (Ctrl+Z)',
+      redo: 'Redo',
+      redoKey: 'Redo (Ctrl+Shift+Z)',
+      clear: 'Clear all',
+      more: 'More',
+      removed: 'Removed {name}.',
+      cleared: 'Cleared the map: {count} removed.',
+      remove: 'Remove {name}',
+      removeKey: 'Remove (Delete key)',
+      dismiss: 'Dismiss',
+      close: 'Close',
     },
     summary: {
       title: 'Nodes',
@@ -694,11 +712,15 @@ export default {
     },
     tools: {
       title: 'Add to the map',
+      select: 'Select',
+      selectKey: 'Select and move (V)',
+      key: { gateway: 'Add gateways (G)', node: 'Add nodes (N)' },
+      done: 'Done',
       add: { gateway: 'Add gateway', node: 'Add node' },
       hint: 'Drag a marker to move it. Select one to change its height.',
       placing: {
-        gateway: 'Click the map where the gateway goes. Press Escape to cancel.',
-        node: 'Click the map where the node goes. Press Escape to cancel.',
+        gateway: 'Click the map to place a gateway. Keep clicking to add more.',
+        node: 'Click the map to place a node. Keep clicking to add more.',
       },
     },
     suggest: {
@@ -760,7 +782,8 @@ export default {
     sites: {
       title: 'Everything on the map',
       empty: 'Nothing placed yet.',
-      emptyEditor: 'Nothing placed yet. Add a gateway, or ask for a suggestion.',
+      emptyEditor:
+        'Nothing placed yet. Choose Add gateway or Add node above the map, then click where it goes.',
     },
     radio: {
       title: 'Radio settings',
@@ -786,6 +809,8 @@ export default {
     },
     view: {
       threeD: '3D',
+      relief: 'Relief',
+      ground: 'Ground',
       area: 'Area with height data',
       buildings: 'Buildings',
     },
@@ -795,6 +820,7 @@ export default {
     },
     profile: {
       title: 'Cross-section of the link',
+      empty: 'Select a node to see the ground and buildings between it and its gateway.',
       heading: '{gateway} to {node}',
       distance: 'Distance',
       height: 'Height above sea level',
