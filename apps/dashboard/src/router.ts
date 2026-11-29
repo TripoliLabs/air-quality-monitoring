@@ -9,6 +9,8 @@ declare module 'vue-router' {
     needsData?: boolean;
     /** Which part of the platform the page belongs to; drives the header and tab bar. */
     section?: 'platform' | 'air';
+    /** A working tool that fills the screen: no footer, no install prompt. */
+    tool?: boolean;
   }
 }
 
@@ -87,6 +89,14 @@ const routes: RouteRecordRaw[] = [
     name: 'about',
     component: () => import('./views/AboutView.vue'),
     meta: { title: 'about.title', ...air },
+  },
+
+  // The gateway planner: for the team, so it is not in the navigation.
+  {
+    path: '/planner/:id?',
+    name: 'planner',
+    component: () => import('./views/PlannerView.vue'),
+    meta: { title: 'planner.title', section: 'platform', tool: true },
   },
 
   // Addresses from before the platform moved the air pages under /air.

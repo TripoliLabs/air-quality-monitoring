@@ -1,0 +1,1372 @@
+<script setup lang="ts">
+/**
+ * The gateway planner: place gateways and nodes on the map and see, from the
+ * ground and the buildings between them, which links should work.
+ *
+ * Plans are saved on the server. Only people with an editor's access key can
+ * change them; a save is refused if someone else saved in between, so nobody's
+ * work is overwritten without them knowing.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import LinkProfileChart from '../components/planner/LinkProfileChart.vue';
+import PlannerMap, {
+  type Ghost,
+  type Hover,
+  type MapLink,
+} from '../components/planner/PlannerMap.vue';
+import { useLocale } from '../composables/useLocale';
+import type { CoverageGrid } from '../lib/planner/coverage';
+import type { CoverageReply, CoverageRequest } from '../lib/planner/coverage.worker';
+import { eirpDbm } from '../lib/planner/link';
+import { analyzeLink, analyzePlan } from '../lib/planner/plan';
+import {
+  adviseNode,
+  type GatewaySuggestResult,
+  type NodeAdvice,
+  suggestGateways,
+} from '../lib/planner/suggest';
+import { loadTerrainPack, type TerrainPack } from '../lib/planner/terrain';
+import {
+  DEFAULT_HEIGHT,
+  DEFAULT_RADIO,
+  type LinkProfile,
+  type LinkResult,
+  type PlanData,
+  type RadioSettings,
+  type Site,
+  type SiteKind,
+  type Verdict,
+} from '../lib/planner/types';
+import {
+  type Plan,
+  plannerApi,
+  PlannerApiError,
+  type PlannerSession,
+  type PlanSummary,
+  type PlanVisibility,
+} from '../services/planner-api';
+
+const PACK_URL = '/planner-data/tripoli.agtp';
+const BUILDINGS_URL = '/planner-data/tripoli-buildings.geojson.gz';
+/** Lebanon's limit on radiated power in this band, dBm (TRA TRATS013). */
+const EIRP_LIMIT_DBM = 14;
+
+const { t, n } = useLocale();
+const route = useRoute();
+const router = useRouter();
+
+// ---- who is here -----------------------------------------------------------
+const session = ref<PlannerSession | null>(null);
+const checked = ref(false);
+const unreachable = ref(false);
+const token = ref('');
+const signInError = ref('');
+const busy = ref(false);
+const canEdit = computed(() => session.value?.role === 'editor');
+
+async function signIn(): Promise<void> {
+  signInError.value = '';
+  busy.value = true;
+  try {
+    session.value = await plannerApi.signIn(token.value.trim());
+    token.value = '';
+    await afterSignIn();
+  } catch (error) {
+    signInError.value =
+      error instanceof PlannerApiError && error.status === 0
+        ? t('planner.unreachable')
+        : error instanceof PlannerApiError && error.status === 429
+          ? t('planner.signIn.tooMany')
+          : t('planner.signIn.wrong');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function signOut(): Promise<void> {
+  await plannerApi.signOut().catch(() => undefined);
+  session.value = null;
+  plans.value = [];
+  closePlan();
+  if (route.params.id) await router.replace({ name: 'planner' });
+}
+
+// ---- the terrain -----------------------------------------------------------
+const pack = shallowRef<TerrainPack | null>(null);
+const packError = ref(false);
+let packBytes: ArrayBuffer | null = null;
+
+async function loadPack(): Promise<void> {
+  try {
+    const response = await fetch(PACK_URL);
+    if (!response.ok) throw new Error(String(response.status));
+    const loaded = await loadTerrainPack(await response.arrayBuffer());
+    packBytes = loaded.serialize();
+    pack.value = loaded;
+  } catch {
+    packError.value = true;
+  }
+}
+
+// ---- plans -----------------------------------------------------------------
+const plans = ref<PlanSummary[]>([]);
+const plan = ref<Plan | null>(null);
+const data = ref<PlanData>({ sites: [], radio: { ...DEFAULT_RADIO } });
+const planName = ref('');
+const visibility = ref<PlanVisibility>('team');
+const savedSnapshot = ref('');
+const loadError = ref('');
+const saving = ref(false);
+const saveError = ref('');
+const conflict = ref<{ updatedBy: string } | null>(null);
+const newName = ref('');
+const confirmDelete = ref(false);
+
+const snapshot = (): string =>
+  JSON.stringify({ name: planName.value, visibility: visibility.value, data: data.value });
+const dirty = computed(() => plan.value !== null && snapshot() !== savedSnapshot.value);
+/** Signed-in editors edit; everyone else, and a public plan opened by link, only looks. */
+const editable = computed(() => canEdit.value && plan.value !== null);
+
+function adopt(loaded: Plan): void {
+  plan.value = loaded;
+  data.value = structuredClone(loaded.data);
+  planName.value = loaded.name;
+  visibility.value = loaded.visibility;
+  savedSnapshot.value = snapshot();
+  conflict.value = null;
+  saveError.value = '';
+}
+
+function closePlan(): void {
+  plan.value = null;
+  data.value = { sites: [], radio: { ...DEFAULT_RADIO } };
+  selectedId.value = null;
+  coverage.value = null;
+  suggestion.value = null;
+  advice.value = null;
+}
+
+async function refreshPlans(): Promise<void> {
+  plans.value = await plannerApi.plans();
+}
+
+async function openPlan(id: string): Promise<void> {
+  loadError.value = '';
+  try {
+    adopt(await plannerApi.plan(id));
+  } catch (error) {
+    closePlan();
+    loadError.value =
+      error instanceof PlannerApiError && error.status === 0
+        ? t('planner.unreachable')
+        : t('planner.plans.notFound');
+  }
+}
+
+async function createPlan(): Promise<void> {
+  const name = newName.value.trim();
+  if (!name) return;
+  busy.value = true;
+  try {
+    const created = await plannerApi.create(name, { sites: [], radio: { ...DEFAULT_RADIO } });
+    newName.value = '';
+    await router.push({ name: 'planner', params: { id: created.id } });
+  } catch {
+    loadError.value = t('planner.unreachable');
+  } finally {
+    busy.value = false;
+  }
+}
+
+async function save(): Promise<void> {
+  if (!plan.value || !editable.value || saving.value || !dirty.value) return;
+  saving.value = true;
+  saveError.value = '';
+  try {
+    const saved = await plannerApi.save(plan.value.id, plan.value.version, {
+      name: planName.value.trim() || plan.value.name,
+      visibility: visibility.value,
+      data: data.value,
+    });
+    plan.value = saved;
+    planName.value = saved.name;
+    savedSnapshot.value = snapshot();
+  } catch (error) {
+    if (error instanceof PlannerApiError && error.conflict) conflict.value = error.conflict;
+    else saveError.value = t('planner.save.failed');
+  } finally {
+    saving.value = false;
+  }
+}
+
+/** After a conflict: take the other person's version and drop mine. */
+async function takeTheirs(): Promise<void> {
+  if (plan.value) await openPlan(plan.value.id);
+}
+
+/** After a conflict: keep my work as a new plan next to theirs. */
+async function keepMineAsCopy(): Promise<void> {
+  if (!plan.value) return;
+  const copy = await plannerApi.create(
+    t('planner.save.copyName', { name: planName.value }).slice(0, 80),
+    data.value,
+    visibility.value,
+  );
+  await router.push({ name: 'planner', params: { id: copy.id } });
+}
+
+async function deletePlan(): Promise<void> {
+  if (!plan.value) return;
+  await plannerApi.remove(plan.value.id);
+  confirmDelete.value = false;
+  await router.push({ name: 'planner' });
+}
+
+function exportPlan(): void {
+  const blob = new Blob([JSON.stringify({ name: planName.value, data: data.value }, null, 2)], {
+    type: 'application/json',
+  });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${planName.value.replace(/[^\w-]+/g, '-').toLowerCase() || 'plan'}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function afterSignIn(): Promise<void> {
+  await refreshPlans();
+  if (typeof route.params.id === 'string') await openPlan(route.params.id);
+}
+
+watch(
+  () => route.params.id,
+  async (id) => {
+    if (!checked.value) return;
+    if (typeof id === 'string') await openPlan(id);
+    else {
+      closePlan();
+      if (session.value) await refreshPlans().catch(() => undefined);
+    }
+  },
+);
+
+// ---- editing ---------------------------------------------------------------
+const mapRef = ref<InstanceType<typeof PlannerMap> | null>(null);
+const mode = ref<'select' | SiteKind>('select');
+const selectedId = ref<string | null>(null);
+const selected = computed(() => data.value.sites.find((s) => s.id === selectedId.value) ?? null);
+const gateways = computed(() => data.value.sites.filter((s) => s.kind === 'gateway'));
+const nodes = computed(() => data.value.sites.filter((s) => s.kind === 'node'));
+const threeD = ref(true);
+const showBuildings = ref(true);
+const hover = ref<Hover | null>(null);
+
+function nextId(kind: SiteKind): string {
+  const prefix = kind === 'gateway' ? 'gw' : 'n';
+  for (let i = 1; ; i++) {
+    const id = `${prefix}-${i}`;
+    if (!data.value.sites.some((s) => s.id === id)) return id;
+  }
+}
+
+function addSite(kind: SiteKind, lat: number, lon: number, extra: Partial<Site> = {}): void {
+  const id = nextId(kind);
+  const number = id.split('-')[1];
+  data.value.sites.push({
+    id,
+    kind,
+    name: t(kind === 'gateway' ? 'planner.site.gatewayName' : 'planner.site.nodeName', {
+      n: number,
+    }),
+    lat: Number(lat.toFixed(6)),
+    lon: Number(lon.toFixed(6)),
+    ...DEFAULT_HEIGHT[kind],
+    ...extra,
+  });
+  selectedId.value = id;
+}
+
+function place(lat: number, lon: number): void {
+  if (!editable.value || mode.value === 'select') return;
+  // A gateway dropped on open ground stands on a mast, not on a roof that is not there.
+  const onRoof = (pack.value?.buildingAt(lat, lon) ?? 0) > 0;
+  addSite(
+    mode.value,
+    lat,
+    lon,
+    mode.value === 'gateway' && !onRoof ? { mount: 'ground', heightM: 10 } : {},
+  );
+  mode.value = 'select';
+}
+
+function moveSite(id: string, lat: number, lon: number): void {
+  const site = data.value.sites.find((s) => s.id === id);
+  if (!site || !editable.value) return;
+  site.lat = Number(lat.toFixed(6));
+  site.lon = Number(lon.toFixed(6));
+  selectedId.value = id;
+}
+
+function removeSite(id: string): void {
+  data.value.sites = data.value.sites.filter((s) => s.id !== id);
+  if (selectedId.value === id) selectedId.value = null;
+}
+
+function select(id: string | null): void {
+  selectedId.value = id;
+  const site = data.value.sites.find((s) => s.id === id);
+  if (site) mapRef.value?.flyTo(site.lat, site.lon);
+}
+
+// ---- the verdicts ----------------------------------------------------------
+const report = computed(() => (pack.value ? analyzePlan(pack.value, data.value) : null));
+const verdicts = computed(() => {
+  const out: Record<string, Verdict | undefined> = {};
+  for (const r of report.value?.nodes ?? []) out[r.node.id] = r.best?.verdict;
+  return out;
+});
+const bestOf = computed(() => {
+  const out = new Map<string, LinkResult | null>();
+  for (const r of report.value?.nodes ?? []) out.set(r.node.id, r.best);
+  return out;
+});
+const siteById = computed(() => new Map(data.value.sites.map((s) => [s.id, s])));
+
+const links = computed<MapLink[]>(() => {
+  const out: MapLink[] = [];
+  for (const r of report.value?.nodes ?? []) {
+    // The best link of every node; for the selected node or gateway, all of its links.
+    r.links.forEach((link, i) => {
+      const chosen = selectedId.value === r.node.id || selectedId.value === link.gatewayId;
+      if (i > 0 && !chosen) return;
+      const from = siteById.value.get(link.gatewayId);
+      if (from) out.push({ from, to: r.node, verdict: link.verdict, faint: i > 0 });
+    });
+  }
+  return out;
+});
+
+/** Which gateway the cross-section is drawn to: the one picked, else the node's best. */
+const profileGatewayId = ref<string | null>(null);
+watch(selectedId, () => {
+  profileGatewayId.value = null;
+  advice.value = null;
+});
+
+const section = computed<{
+  link: LinkResult;
+  profile: LinkProfile;
+  gateway: Site;
+  node: Site;
+} | null>(() => {
+  const site = selected.value;
+  if (!pack.value || !site || site.kind !== 'node') return null;
+  const gatewayId = profileGatewayId.value ?? bestOf.value.get(site.id)?.gatewayId;
+  const gateway = gatewayId ? siteById.value.get(gatewayId) : undefined;
+  if (!gateway) return null;
+  const holder: { out?: LinkProfile } = {};
+  const link = analyzeLink(pack.value, gateway, site, data.value.radio, undefined, holder);
+  return holder.out ? { link, profile: holder.out, gateway, node: site } : null;
+});
+
+const selectedLinks = computed(() =>
+  selected.value?.kind === 'node'
+    ? (report.value?.nodes.find((r) => r.node.id === selected.value?.id)?.links ?? [])
+    : [],
+);
+const servedBy = computed(() => {
+  const site = selected.value;
+  if (site?.kind !== 'gateway' || !report.value) return null;
+  const counts = { good: 0, weak: 0, none: 0 };
+  for (const r of report.value.nodes) {
+    const link = r.links.find((l) => l.gatewayId === site.id);
+    if (link) counts[link.verdict]++;
+  }
+  return counts;
+});
+
+const eirp = computed(() => eirpDbm(data.value.radio));
+const overLimit = computed(
+  () => eirp.value.node > EIRP_LIMIT_DBM + 0.05 || eirp.value.gateway > EIRP_LIMIT_DBM + 0.05,
+);
+
+const RADIO_FIELDS: { key: keyof RadioSettings; step: number }[] = [
+  { key: 'nodeTxDbm', step: 1 },
+  { key: 'nodeGainDbi', step: 0.5 },
+  { key: 'gatewayTxDbm', step: 1 },
+  { key: 'gatewayGainDbi', step: 0.5 },
+  { key: 'cableLossDb', step: 0.5 },
+  { key: 'fadeMarginDb', step: 1 },
+  { key: 'clutterDb', step: 1 },
+];
+
+// ---- coverage --------------------------------------------------------------
+const coverage = shallowRef<CoverageGrid | null>(null);
+const coverageFor = ref<string | null>(null);
+const coverageProgress = ref<number | null>(null);
+const coverage3m = reactive({ nodeHeightM: 3, radiusM: 4000, cellM: 25 });
+let worker: Worker | null = null;
+let runId = 0;
+
+function coverageWorker(): Worker {
+  if (!worker) {
+    worker = new Worker(new URL('../lib/planner/coverage.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    if (packBytes) worker.postMessage({ type: 'pack', bytes: packBytes } satisfies CoverageRequest);
+    worker.onmessage = (event: MessageEvent<CoverageReply>) => {
+      const reply = event.data;
+      if (reply.id !== runId) return;
+      if (reply.type === 'progress') coverageProgress.value = reply.done;
+      else {
+        coverageProgress.value = null;
+        coverage.value = reply.type === 'done' ? reply.grid : null;
+      }
+    };
+  }
+  return worker;
+}
+
+function showCoverage(gateway: Site): void {
+  coverageFor.value = gateway.id;
+  coverageProgress.value = 0;
+  coverageWorker().postMessage({
+    type: 'run',
+    id: ++runId,
+    gateway: { ...gateway },
+    radio: { ...data.value.radio },
+    options: { ...coverage3m },
+  } satisfies CoverageRequest);
+}
+
+function hideCoverage(): void {
+  runId++;
+  coverage.value = null;
+  coverageFor.value = null;
+  coverageProgress.value = null;
+}
+
+// A coverage map describes one gateway where it stood; moving it or changing the radio makes it stale.
+watch(
+  () => {
+    const g = siteById.value.get(coverageFor.value ?? '');
+    return g ? JSON.stringify([g.lat, g.lon, g.heightM, g.mount, data.value.radio]) : null;
+  },
+  (now, before) => {
+    if (before !== undefined && before !== null && now !== before) {
+      const g = siteById.value.get(coverageFor.value ?? '');
+      if (g) showCoverage(g);
+      else hideCoverage();
+    }
+  },
+);
+
+// ---- advice ----------------------------------------------------------------
+const suggestion = ref<GatewaySuggestResult | null>(null);
+const suggestCount = ref(2);
+const thinking = ref(false);
+const advice = ref<NodeAdvice | null>(null);
+
+const ghosts = computed<Ghost[]>(() =>
+  (suggestion.value?.suggestions ?? []).map((s, i) => ({
+    lat: s.lat,
+    lon: s.lon,
+    label: t('planner.suggest.ghost', { n: i + 1 }),
+  })),
+);
+
+function suggest(): void {
+  if (!pack.value) return;
+  thinking.value = true;
+  // Let the "working" state paint before the calculation holds the thread.
+  setTimeout(() => {
+    try {
+      suggestion.value = suggestGateways(pack.value as TerrainPack, data.value, {
+        count: suggestCount.value,
+        // With nodes placed, look around them; otherwise judge the part of the city in view.
+        area: nodes.value.length > 0 ? undefined : (mapRef.value?.bounds() ?? undefined),
+      });
+    } finally {
+      thinking.value = false;
+    }
+  }, 30);
+}
+
+function takeSuggestion(index: number): void {
+  const s = suggestion.value?.suggestions[index];
+  if (!s || !editable.value) return;
+  addSite('gateway', s.lat, s.lon, { mount: 'roof', heightM: s.heightM });
+  suggestion.value = null;
+}
+
+function adviseSelected(): void {
+  const site = selected.value;
+  if (!pack.value || site?.kind !== 'node') return;
+  advice.value = adviseNode(pack.value, data.value, site.id);
+}
+
+// ---- words -----------------------------------------------------------------
+const VERDICT_COLOR: Record<Verdict, string> = {
+  good: '#1f9d55',
+  weak: '#d98a00',
+  none: '#d23b34',
+};
+const distance = (m: number): string =>
+  m >= 1000
+    ? t('planner.units.km', { value: n(m / 1000, 2) })
+    : t('planner.units.m', { value: n(m, 0) });
+const metres = (m: number, digits = 0): string => t('planner.units.m', { value: n(m, digits) });
+const db = (value: number): string => t('planner.units.db', { value: n(value, 0) });
+const dbm = (value: number, digits = 0): string =>
+  t('planner.units.dbm', { value: n(value, digits) });
+const when = (iso: string): string =>
+  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const setting = (link: LinkResult): string =>
+  link.spreadingFactor ? `SF${link.spreadingFactor}` : t('planner.link.noSetting');
+
+function onKey(event: KeyboardEvent): void {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's' && plan.value) {
+    event.preventDefault();
+    void save();
+  } else if (event.key === 'Escape') mode.value = 'select';
+}
+function onLeave(event: BeforeUnloadEvent): void {
+  if (dirty.value) event.preventDefault();
+}
+
+// A working tool for the team: keep it out of search results.
+const noindex = document.createElement('meta');
+noindex.name = 'robots';
+noindex.content = 'noindex';
+
+onMounted(async () => {
+  document.head.appendChild(noindex);
+  window.addEventListener('keydown', onKey);
+  window.addEventListener('beforeunload', onLeave);
+  void loadPack();
+  try {
+    session.value = await plannerApi.session();
+  } catch {
+    unreachable.value = true;
+  }
+  checked.value = true;
+  if (session.value) await afterSignIn().catch(() => (unreachable.value = true));
+  // Without a key, a public plan still opens from its link, read-only.
+  else if (typeof route.params.id === 'string' && !unreachable.value)
+    await openPlan(route.params.id);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onKey);
+  window.removeEventListener('beforeunload', onLeave);
+  noindex.remove();
+  worker?.terminate();
+});
+</script>
+
+<template>
+  <div class="planner">
+    <!-- Nothing to show yet -->
+    <div v-if="!checked" class="shell py-16 text-center text-ink-2">{{ t('planner.loading') }}</div>
+
+    <!-- Sign in, or pick a plan -->
+    <div v-else-if="!plan" class="shell max-w-3xl py-10 sm:py-14">
+      <h1 class="text-title font-semibold">{{ t('planner.title') }}</h1>
+      <p class="mt-3 max-w-2xl text-ink-2">{{ t('planner.intro') }}</p>
+
+      <p v-if="unreachable" class="panel mt-8 p-5 text-danger" role="alert">
+        {{ t('planner.unreachable') }}
+      </p>
+      <p v-if="loadError" class="panel mt-8 p-5 text-danger" role="alert">{{ loadError }}</p>
+
+      <form v-if="!session && !unreachable" class="panel mt-8 p-5 sm:p-6" @submit.prevent="signIn">
+        <h2 class="text-lg font-semibold">{{ t('planner.signIn.title') }}</h2>
+        <p class="mt-1 text-sm text-ink-2">{{ t('planner.signIn.body') }}</p>
+        <label class="mt-5 block text-sm font-medium" for="planner-key">
+          {{ t('planner.signIn.label') }}
+        </label>
+        <div class="mt-2 flex flex-col gap-3 sm:flex-row">
+          <input
+            id="planner-key"
+            v-model="token"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            dir="ltr"
+            class="field flex-1 font-mono"
+            placeholder="agp_…"
+            required
+          />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !token.trim()">
+            {{ t('planner.signIn.submit') }}
+          </button>
+        </div>
+        <p v-if="signInError" class="mt-3 text-sm text-danger" role="alert">{{ signInError }}</p>
+      </form>
+
+      <template v-if="session">
+        <div class="mt-8 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-sm text-ink-2">
+            {{
+              t(canEdit ? 'planner.signedInEditor' : 'planner.signedInViewer', {
+                name: session.name,
+              })
+            }}
+          </p>
+          <button type="button" class="link text-sm" @click="signOut">
+            {{ t('planner.signOut') }}
+          </button>
+        </div>
+
+        <form
+          v-if="canEdit"
+          class="panel mt-4 flex flex-col gap-3 p-5 sm:flex-row"
+          @submit.prevent="createPlan"
+        >
+          <label class="sr-only" for="planner-new">{{ t('planner.plans.newLabel') }}</label>
+          <input
+            id="planner-new"
+            v-model="newName"
+            class="field flex-1"
+            maxlength="80"
+            :placeholder="t('planner.plans.newPlaceholder')"
+          />
+          <button type="submit" class="btn btn-primary" :disabled="busy || !newName.trim()">
+            {{ t('planner.plans.create') }}
+          </button>
+        </form>
+
+        <h2 class="mt-8 text-lg font-semibold">{{ t('planner.plans.title') }}</h2>
+        <p v-if="plans.length === 0" class="mt-3 text-ink-2">{{ t('planner.plans.empty') }}</p>
+        <ul v-else class="mt-3 grid gap-3">
+          <li v-for="p in plans" :key="p.id">
+            <RouterLink
+              :to="{ name: 'planner', params: { id: p.id } }"
+              class="panel block p-4 transition-colors hover:bg-sunken sm:p-5"
+            >
+              <span class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <span class="text-base font-semibold">{{ p.name }}</span>
+                <span class="text-sm text-ink-2">
+                  {{ t('planner.plans.counts', { gateways: n(p.gateways), nodes: n(p.nodes) }) }}
+                </span>
+              </span>
+              <span class="mt-1 block text-sm text-ink-3">
+                {{ t('planner.plans.saved', { when: when(p.updatedAt), name: p.updatedBy }) }}
+                <template v-if="p.visibility === 'public'">
+                  · {{ t('planner.visibility.public') }}</template
+                >
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
+    </div>
+
+    <!-- The planner itself -->
+    <div v-else class="planner-work">
+      <aside class="planner-side" :aria-label="t('planner.title')">
+        <!-- plan -->
+        <section class="planner-block">
+          <RouterLink :to="{ name: 'planner' }" class="link text-sm">
+            {{ t('planner.plans.back') }}
+          </RouterLink>
+          <input
+            v-if="editable"
+            v-model="planName"
+            class="field mt-2 w-full text-base font-semibold"
+            maxlength="80"
+            :aria-label="t('planner.plans.name')"
+          />
+          <h1 v-else class="mt-2 text-lg font-semibold">{{ planName }}</h1>
+
+          <p v-if="!editable" class="mt-2 rounded-control bg-sunken px-3 py-2 text-sm text-ink-2">
+            {{ t(session ? 'planner.readOnlyViewer' : 'planner.readOnlyPublic') }}
+          </p>
+
+          <div v-if="editable" class="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="btn btn-primary min-h-10"
+              :disabled="!dirty || saving"
+              @click="save"
+            >
+              {{ saving ? t('planner.save.saving') : t('planner.save.save') }}
+            </button>
+            <span class="text-sm" :class="dirty ? 'text-ink' : 'text-ink-3'" aria-live="polite">
+              {{
+                dirty
+                  ? t('planner.save.unsaved')
+                  : t('planner.save.saved', { name: plan.updatedBy, when: when(plan.updatedAt) })
+              }}
+            </span>
+          </div>
+          <p v-if="saveError" class="mt-2 text-sm text-danger" role="alert">{{ saveError }}</p>
+          <div
+            v-if="conflict"
+            class="mt-3 rounded-control border border-danger p-3 text-sm"
+            role="alert"
+          >
+            <p class="font-medium">
+              {{ t('planner.save.conflict', { name: conflict.updatedBy }) }}
+            </p>
+            <p class="mt-1 text-ink-2">{{ t('planner.save.conflictBody') }}</p>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button type="button" class="btn btn-quiet min-h-10" @click="keepMineAsCopy">
+                {{ t('planner.save.keepMine') }}
+              </button>
+              <button type="button" class="btn btn-quiet min-h-10" @click="takeTheirs">
+                {{ t('planner.save.takeTheirs') }}
+              </button>
+            </div>
+          </div>
+
+          <label v-if="editable" class="mt-3 flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              class="mt-1"
+              :checked="visibility === 'public'"
+              @change="visibility = ($event.target as HTMLInputElement).checked ? 'public' : 'team'"
+            />
+            <span>
+              {{ t('planner.visibility.toggle') }}
+              <span class="block text-ink-3">{{ t('planner.visibility.hint') }}</span>
+            </span>
+          </label>
+        </section>
+
+        <!-- summary -->
+        <section v-if="report" class="planner-block">
+          <h2 class="planner-heading">{{ t('planner.summary.title') }}</h2>
+          <p v-if="nodes.length === 0 || gateways.length === 0" class="text-sm text-ink-2">
+            {{ t('planner.summary.empty') }}
+          </p>
+          <ul v-else class="grid grid-cols-3 gap-2 text-center">
+            <li
+              v-for="v in ['good', 'weak', 'none'] as const"
+              :key="v"
+              class="rounded-control bg-sunken px-2 py-2"
+            >
+              <span class="num block text-xl font-semibold" :style="{ color: VERDICT_COLOR[v] }">
+                {{
+                  n(v === 'none' ? report.counts.none + report.counts.unserved : report.counts[v])
+                }}
+              </span>
+              <span class="block text-xs text-ink-2">{{ t(`planner.verdict.${v}`) }}</span>
+            </li>
+          </ul>
+        </section>
+
+        <!-- tools -->
+        <section v-if="editable" class="planner-block">
+          <h2 class="planner-heading">{{ t('planner.tools.title') }}</h2>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              v-for="kind in ['gateway', 'node'] as const"
+              :key="kind"
+              type="button"
+              class="btn min-h-10"
+              :class="mode === kind ? 'btn-primary' : 'btn-quiet'"
+              :aria-pressed="mode === kind"
+              @click="mode = mode === kind ? 'select' : kind"
+            >
+              {{ t(`planner.tools.add.${kind}`) }}
+            </button>
+          </div>
+          <p class="mt-2 text-sm text-ink-3" aria-live="polite">
+            {{ mode === 'select' ? t('planner.tools.hint') : t(`planner.tools.placing.${mode}`) }}
+          </p>
+        </section>
+
+        <!-- suggestions -->
+        <section v-if="pack" class="planner-block">
+          <h2 class="planner-heading">{{ t('planner.suggest.title') }}</h2>
+          <p class="text-sm text-ink-2">
+            {{ t(nodes.length > 0 ? 'planner.suggest.forNodes' : 'planner.suggest.forStreets') }}
+          </p>
+          <div class="mt-3 flex items-center gap-2">
+            <label class="text-sm" for="planner-count">{{ t('planner.suggest.count') }}</label>
+            <select id="planner-count" v-model.number="suggestCount" class="field w-20">
+              <option v-for="c in [1, 2, 3, 4, 5]" :key="c" :value="c">{{ n(c) }}</option>
+            </select>
+            <button
+              type="button"
+              class="btn btn-quiet min-h-10 flex-1"
+              :disabled="thinking"
+              @click="suggest"
+            >
+              {{ thinking ? t('planner.suggest.working') : t('planner.suggest.run') }}
+            </button>
+          </div>
+          <div v-if="suggestion" class="mt-3 text-sm" aria-live="polite">
+            <p class="text-ink-2">
+              {{
+                t(
+                  suggestion.basis === 'nodes'
+                    ? 'planner.suggest.judgedNodes'
+                    : 'planner.suggest.judgedStreets',
+                  {
+                    roofs: n(suggestion.candidates),
+                    targets: n(suggestion.targets),
+                    before: n(suggestion.coveredBefore),
+                  },
+                )
+              }}
+            </p>
+            <p v-if="suggestion.suggestions.length === 0" class="mt-2">
+              {{ t('planner.suggest.none') }}
+            </p>
+            <ol class="mt-2 grid gap-2">
+              <li
+                v-for="(s, i) in suggestion.suggestions"
+                :key="i"
+                class="rounded-control border p-3"
+              >
+                <p class="font-medium">
+                  {{ t('planner.suggest.ghost', { n: n(i + 1) }) }}
+                </p>
+                <p class="text-ink-2">
+                  {{
+                    t('planner.suggest.detail', {
+                      ground: metres(s.groundM),
+                      roof: metres(s.buildingM),
+                      adds: n(s.adds),
+                      after: n(s.coveredAfter),
+                      total: n(s.targets),
+                      percent: n((s.coveredAfter / s.targets) * 100, 0),
+                    })
+                  }}
+                </p>
+                <div class="mt-2 flex gap-2">
+                  <button type="button" class="link" @click="mapRef?.flyTo(s.lat, s.lon)">
+                    {{ t('planner.suggest.show') }}
+                  </button>
+                  <button v-if="editable" type="button" class="link" @click="takeSuggestion(i)">
+                    {{ t('planner.suggest.take') }}
+                  </button>
+                </div>
+              </li>
+            </ol>
+            <button type="button" class="link mt-2" @click="suggestion = null">
+              {{ t('planner.suggest.clear') }}
+            </button>
+          </div>
+        </section>
+
+        <!-- selected site -->
+        <section v-if="selected" class="planner-block">
+          <h2 class="planner-heading">
+            {{ t(`planner.site.${selected.kind}`) }}
+          </h2>
+          <fieldset :disabled="!editable" class="grid gap-3">
+            <label class="block text-sm">
+              {{ t('planner.site.name') }}
+              <input v-model="selected.name" class="field mt-1 w-full" maxlength="80" />
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="block text-sm">
+                {{ t('planner.site.height') }}
+                <input
+                  v-model.number="selected.heightM"
+                  type="number"
+                  min="0"
+                  max="300"
+                  step="0.5"
+                  class="field mt-1 w-full"
+                />
+              </label>
+              <label class="block text-sm">
+                {{ t('planner.site.mount') }}
+                <select v-model="selected.mount" class="field mt-1 w-full">
+                  <option value="ground">{{ t('planner.site.mountGround') }}</option>
+                  <option value="roof">{{ t('planner.site.mountRoof') }}</option>
+                </select>
+              </label>
+            </div>
+            <label class="block text-sm">
+              {{ t('planner.site.note') }}
+              <textarea
+                v-model="selected.note"
+                class="field mt-1 w-full"
+                rows="2"
+                maxlength="500"
+              />
+            </label>
+          </fieldset>
+          <p v-if="pack" class="mt-3 text-sm text-ink-2">
+            {{
+              t('planner.site.standing', {
+                ground: metres(pack.groundAt(selected.lat, selected.lon)),
+                building: metres(pack.buildingAt(selected.lat, selected.lon)),
+              })
+            }}
+            <span class="num block text-ink-3"
+              >{{ selected.lat.toFixed(5) }}, {{ selected.lon.toFixed(5) }}</span
+            >
+          </p>
+          <p
+            v-if="
+              pack && selected.mount === 'roof' && pack.buildingAt(selected.lat, selected.lon) === 0
+            "
+            class="mt-2 text-sm text-danger"
+          >
+            {{ t('planner.site.noRoof') }}
+          </p>
+
+          <!-- a gateway: who it serves, and its coverage map -->
+          <template v-if="selected.kind === 'gateway'">
+            <p v-if="servedBy && nodes.length" class="mt-3 text-sm">
+              {{
+                t('planner.site.serves', {
+                  good: n(servedBy.good),
+                  weak: n(servedBy.weak),
+                  none: n(servedBy.none),
+                })
+              }}
+            </p>
+            <div class="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                v-if="coverageFor !== selected.id"
+                type="button"
+                class="btn btn-quiet min-h-10"
+                @click="showCoverage(selected)"
+              >
+                {{ t('planner.coverage.show') }}
+              </button>
+              <button v-else type="button" class="btn btn-quiet min-h-10" @click="hideCoverage">
+                {{ t('planner.coverage.hide') }}
+              </button>
+              <span v-if="coverageProgress !== null" class="text-sm text-ink-2" aria-live="polite">
+                {{ t('planner.coverage.working', { percent: n(coverageProgress * 100, 0) }) }}
+              </span>
+            </div>
+            <p v-if="coverage && coverageFor === selected.id" class="mt-2 text-sm text-ink-2">
+              {{
+                t('planner.coverage.result', {
+                  percent: n(
+                    (coverage.counts.good /
+                      Math.max(
+                        1,
+                        coverage.counts.good + coverage.counts.weak + coverage.counts.none,
+                      )) *
+                      100,
+                    0,
+                  ),
+                  radius: distance(coverage3m.radiusM),
+                  height: metres(coverage3m.nodeHeightM),
+                })
+              }}
+            </p>
+          </template>
+
+          <!-- a node: its links, and advice -->
+          <template v-else>
+            <p v-if="gateways.length === 0" class="mt-3 text-sm text-ink-2">
+              {{ t('planner.link.noGateway') }}
+            </p>
+            <ul v-else class="mt-3 grid gap-2">
+              <li v-for="link in selectedLinks" :key="link.gatewayId">
+                <button
+                  type="button"
+                  class="w-full rounded-control border p-3 text-start text-sm transition-colors hover:bg-sunken"
+                  :class="section?.gateway.id === link.gatewayId ? 'border-brand' : ''"
+                  @click="profileGatewayId = link.gatewayId"
+                >
+                  <span class="flex items-center justify-between gap-2">
+                    <span class="font-medium">{{ siteById.get(link.gatewayId)?.name }}</span>
+                    <span class="font-semibold" :style="{ color: VERDICT_COLOR[link.verdict] }">
+                      {{ t(`planner.verdict.${link.verdict}`) }}
+                    </span>
+                  </span>
+                  <span class="mt-1 block text-ink-2">
+                    {{
+                      t('planner.link.line', {
+                        distance: distance(link.distanceM),
+                        sight: t(`planner.sight.${link.sight}`),
+                        signal: dbm(Math.min(link.uplinkDbm, link.downlinkDbm)),
+                        spare: db(link.marginDb),
+                        setting: setting(link),
+                      })
+                    }}
+                  </span>
+                </button>
+              </li>
+            </ul>
+            <button
+              v-if="gateways.length"
+              type="button"
+              class="btn btn-quiet mt-3 min-h-10"
+              @click="adviseSelected"
+            >
+              {{ t('planner.advice.run') }}
+            </button>
+            <div v-if="advice" class="mt-3 text-sm" aria-live="polite">
+              <p v-if="advice.raiseToM !== null">
+                {{ t('planner.advice.raise', { height: metres(advice.raiseToM) }) }}
+              </p>
+              <p v-if="advice.moves.length === 0 && advice.raiseToM === null">
+                {{
+                  t(
+                    advice.current?.verdict === 'good'
+                      ? 'planner.advice.alreadyGood'
+                      : 'planner.advice.nothing',
+                  )
+                }}
+              </p>
+              <ul v-if="advice.moves.length" class="mt-2 grid gap-2">
+                <li
+                  v-for="(m, i) in advice.moves"
+                  :key="i"
+                  class="flex items-center justify-between gap-2 rounded-control border p-2"
+                >
+                  <span>
+                    {{
+                      t('planner.advice.move', {
+                        distance: distance(m.movedM),
+                        verdict: t(`planner.verdict.${m.link.verdict}`),
+                        spare: db(m.link.marginDb),
+                      })
+                    }}
+                  </span>
+                  <span class="flex shrink-0 gap-3">
+                    <button type="button" class="link" @click="mapRef?.flyTo(m.lat, m.lon)">
+                      {{ t('planner.suggest.show') }}
+                    </button>
+                    <button
+                      v-if="editable"
+                      type="button"
+                      class="link"
+                      @click="(moveSite(selected.id, m.lat, m.lon), (advice = null))"
+                    >
+                      {{ t('planner.advice.take') }}
+                    </button>
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </template>
+
+          <button
+            v-if="editable"
+            type="button"
+            class="link mt-4 text-sm text-danger"
+            @click="removeSite(selected.id)"
+          >
+            {{ t(`planner.site.remove.${selected.kind}`) }}
+          </button>
+        </section>
+
+        <!-- every site -->
+        <section class="planner-block">
+          <h2 class="planner-heading">{{ t('planner.sites.title') }}</h2>
+          <p v-if="data.sites.length === 0" class="text-sm text-ink-2">
+            {{ t(editable ? 'planner.sites.emptyEditor' : 'planner.sites.empty') }}
+          </p>
+          <ul class="grid gap-1">
+            <li v-for="site in [...gateways, ...nodes]" :key="site.id">
+              <button
+                type="button"
+                class="flex w-full items-center gap-2 rounded-control px-2 py-2 text-start text-sm transition-colors hover:bg-sunken"
+                :class="selectedId === site.id ? 'bg-sunken font-medium' : ''"
+                @click="select(site.id)"
+              >
+                <span
+                  class="inline-block size-3 shrink-0"
+                  :class="site.kind === 'gateway' ? 'rounded-[3px] bg-ink' : 'rounded-full'"
+                  :style="
+                    site.kind === 'node'
+                      ? {
+                          background: verdicts[site.id]
+                            ? VERDICT_COLOR[verdicts[site.id]!]
+                            : 'var(--ink-3)',
+                        }
+                      : undefined
+                  "
+                />
+                <span class="min-w-0 flex-1 truncate">{{ site.name }}</span>
+                <span v-if="site.kind === 'node'" class="shrink-0 text-ink-2">
+                  {{
+                    verdicts[site.id]
+                      ? t(`planner.verdict.${verdicts[site.id]}`)
+                      : t('planner.verdict.unserved')
+                  }}
+                </span>
+                <span v-else class="shrink-0 text-ink-3">{{ t('planner.site.gateway') }}</span>
+              </button>
+            </li>
+          </ul>
+        </section>
+
+        <!-- radio -->
+        <details class="planner-block">
+          <summary class="planner-heading cursor-pointer">{{ t('planner.radio.title') }}</summary>
+          <p class="mt-2 text-sm" :class="overLimit ? 'text-danger' : 'text-ink-2'">
+            {{
+              t(overLimit ? 'planner.radio.over' : 'planner.radio.within', {
+                node: dbm(eirp.node, 1),
+                gateway: dbm(eirp.gateway, 1),
+                limit: dbm(EIRP_LIMIT_DBM),
+              })
+            }}
+          </p>
+          <fieldset :disabled="!editable" class="mt-3 grid grid-cols-2 gap-3">
+            <label v-for="field in RADIO_FIELDS" :key="field.key" class="block text-sm">
+              {{ t(`planner.radio.${field.key}`) }}
+              <input
+                v-model.number="data.radio[field.key]"
+                type="number"
+                :step="field.step"
+                class="field mt-1 w-full"
+              />
+            </label>
+          </fieldset>
+          <p class="mt-3 text-sm text-ink-3">{{ t('planner.radio.note') }}</p>
+        </details>
+
+        <!-- view, data, honesty -->
+        <details class="planner-block">
+          <summary class="planner-heading cursor-pointer">{{ t('planner.about.title') }}</summary>
+          <p class="mt-2 text-sm text-ink-2">{{ t('planner.about.model') }}</p>
+          <p class="mt-2 text-sm text-ink-2">{{ t('planner.about.limits') }}</p>
+          <template v-if="pack">
+            <h3 class="mt-4 text-sm font-semibold">
+              {{ t('planner.about.sources', { date: pack.header.created }) }}
+            </h3>
+            <ul class="mt-2 grid gap-2 text-sm text-ink-2">
+              <li v-for="source in pack.header.sources" :key="source.name" dir="ltr" lang="en">
+                <a :href="source.url" class="link" target="_blank" rel="noopener">{{
+                  source.name
+                }}</a>
+                — {{ source.detail }}. {{ source.licence }}.
+              </li>
+            </ul>
+          </template>
+          <div v-if="editable || session" class="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+            <button type="button" class="link" @click="exportPlan">
+              {{ t('planner.export') }}
+            </button>
+            <template v-if="editable">
+              <button
+                v-if="!confirmDelete"
+                type="button"
+                class="link text-danger"
+                @click="confirmDelete = true"
+              >
+                {{ t('planner.plans.delete') }}
+              </button>
+              <template v-else>
+                <button type="button" class="link text-danger" @click="deletePlan">
+                  {{ t('planner.plans.deleteConfirm') }}
+                </button>
+                <button type="button" class="link" @click="confirmDelete = false">
+                  {{ t('planner.plans.deleteCancel') }}
+                </button>
+              </template>
+            </template>
+          </div>
+        </details>
+      </aside>
+
+      <div class="planner-main">
+        <div class="planner-map">
+          <PlannerMap
+            v-if="pack"
+            ref="mapRef"
+            :pack="pack"
+            :buildings-url="BUILDINGS_URL"
+            :sites="data.sites"
+            :verdicts="verdicts"
+            :links="links"
+            :ghosts="ghosts"
+            :selected-id="selectedId"
+            :mode="editable ? mode : 'select'"
+            :editable="editable"
+            :coverage="coverage"
+            :three-d="threeD"
+            :show-buildings="showBuildings"
+            :labels="{ gateway: t('planner.site.gateway'), node: t('planner.site.node') }"
+            @place="place"
+            @move="moveSite"
+            @select="select"
+            @hover="hover = $event"
+            @ghost="takeSuggestion"
+          >
+            <template #failed>{{ t('planner.mapFailed') }}</template>
+          </PlannerMap>
+          <p v-else class="grid size-full place-items-center p-6 text-center text-ink-2">
+            {{ t(packError ? 'planner.packFailed' : 'planner.loadingTerrain') }}
+          </p>
+
+          <!-- view switches -->
+          <div class="planner-float start-3 top-3 flex gap-1 p-1">
+            <button
+              type="button"
+              class="planner-chip"
+              :aria-pressed="threeD"
+              @click="threeD = !threeD"
+            >
+              {{ t('planner.view.threeD') }}
+            </button>
+            <button
+              type="button"
+              class="planner-chip"
+              :aria-pressed="showBuildings"
+              @click="showBuildings = !showBuildings"
+            >
+              {{ t('planner.view.buildings') }}
+            </button>
+          </div>
+
+          <!-- what is under the pointer -->
+          <p v-if="hover" class="planner-float end-3 top-3 px-3 py-1.5 text-sm" aria-hidden="true">
+            {{
+              t(hover.buildingM > 0 ? 'planner.hover.building' : 'planner.hover.ground', {
+                ground: metres(hover.groundM),
+                building: metres(hover.buildingM),
+              })
+            }}
+          </p>
+
+          <!-- legend -->
+          <ul
+            class="planner-float bottom-9 left-3 flex flex-wrap gap-x-3 gap-y-1 px-3 py-1.5 text-xs"
+          >
+            <li
+              v-for="v in ['good', 'weak', 'none'] as const"
+              :key="v"
+              class="flex items-center gap-1.5"
+            >
+              <span
+                class="inline-block size-2.5 rounded-full"
+                :style="{ background: VERDICT_COLOR[v] }"
+              />
+              {{ t(`planner.verdict.${v}`) }}
+            </li>
+          </ul>
+        </div>
+
+        <!-- cross-section of the selected link -->
+        <section v-if="section" class="planner-section" :aria-label="t('planner.profile.title')">
+          <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h2 class="text-sm font-semibold">
+              {{
+                t('planner.profile.heading', {
+                  gateway: section.gateway.name,
+                  node: section.node.name,
+                })
+              }}
+            </h2>
+            <p
+              class="text-sm font-semibold"
+              :style="{ color: VERDICT_COLOR[section.link.verdict] }"
+            >
+              {{ t(`planner.verdict.${section.link.verdict}`) }} ·
+              {{ t(`planner.sight.${section.link.sight}`) }}
+            </p>
+          </div>
+          <LinkProfileChart
+            :profile="section.profile"
+            :link="section.link"
+            :format="n"
+            :labels="{
+              gateway: section.gateway.name,
+              node: section.node.name,
+              distance: t('planner.profile.distance'),
+              height: t('planner.profile.height'),
+              title: t('planner.profile.title'),
+            }"
+          />
+          <p class="text-sm text-ink-2">
+            {{
+              t(
+                section.link.worstClearanceM >= 0
+                  ? 'planner.profile.above'
+                  : 'planner.profile.below',
+                {
+                  at: distance(section.link.worstAtM),
+                  by: metres(Math.abs(section.link.worstClearanceM), 1),
+                },
+              )
+            }}
+            {{
+              t('planner.profile.loss', {
+                air: db(section.link.freeSpaceDb),
+                obstacles: db(section.link.diffractionDb),
+                signal: dbm(Math.min(section.link.uplinkDbm, section.link.downlinkDbm)),
+                spare: db(section.link.marginDb),
+                setting: setting(section.link),
+              })
+            }}
+          </p>
+          <p class="text-xs text-ink-3">{{ t('planner.profile.key') }}</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style>
+@reference '../style.css';
+
+.planner .field {
+  @apply min-h-10 rounded-control border bg-surface px-3 py-1.5 text-sm text-ink;
+}
+.planner .field:disabled,
+.planner fieldset:disabled .field {
+  @apply bg-sunken text-ink-2;
+}
+.planner .btn:disabled {
+  @apply cursor-not-allowed opacity-50;
+}
+.planner-work {
+  @apply flex flex-col;
+}
+.planner-main {
+  @apply order-1 flex min-w-0 flex-col;
+}
+.planner-map {
+  @apply relative h-[62dvh] min-h-[22rem] bg-sunken;
+}
+.planner-side {
+  @apply order-2 border-t bg-surface;
+}
+.planner-block {
+  @apply border-b p-4;
+}
+.planner-heading {
+  @apply mb-2 text-sm font-semibold text-ink;
+}
+.planner-section {
+  @apply grid gap-2 border-t bg-surface p-4;
+}
+.planner-float {
+  @apply absolute z-10 rounded-control border bg-surface/90 text-ink shadow-sm backdrop-blur;
+}
+.planner-chip {
+  @apply min-h-9 rounded-[0.45rem] px-3 text-sm text-ink-2;
+}
+.planner-chip[aria-pressed='true'] {
+  @apply bg-brand text-on-brand;
+}
+
+/* Wide screens: a fixed-height tool, the panel beside the map, each scrolling on its own. */
+@media (min-width: 64rem) {
+  .planner-work {
+    @apply grid grid-cols-[23rem_minmax(0,1fr)];
+    height: calc(100dvh - 4rem);
+  }
+  .planner-side {
+    @apply order-1 overflow-y-auto border-e border-t-0;
+  }
+  .planner-main {
+    @apply order-2 h-full overflow-hidden;
+  }
+  .planner-map {
+    @apply h-auto min-h-0 flex-1;
+  }
+  .planner-section {
+    @apply max-h-[46%] overflow-y-auto;
+  }
+}
+</style>

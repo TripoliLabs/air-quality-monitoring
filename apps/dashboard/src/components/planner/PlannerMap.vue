@@ -1,0 +1,545 @@
+<script setup lang="ts">
+/**
+ * The planner's map. The ground relief and the buildings it draws come from
+ * the terrain pack, the same data the calculation reads, so what looks like a
+ * hill or a tall block here is one to the calculation too.
+ */
+import {
+  addProtocol,
+  type GeoJSONSource,
+  type ImageSource,
+  Map as MapLibreMap,
+  Marker,
+  NavigationControl,
+  ScaleControl,
+  setWorkerUrl,
+} from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+import 'maplibre-gl/dist/maplibre-gl.css';
+import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { useTheme } from '../../composables/usePrefs';
+import { config } from '../../lib/config';
+import {
+  COVER_GOOD,
+  COVER_NO_LINK,
+  COVER_WEAK,
+  type CoverageGrid,
+} from '../../lib/planner/coverage';
+import { demTilePng } from '../../lib/planner/dem-tiles';
+import type { TerrainPack } from '../../lib/planner/terrain';
+import type { Site, Verdict } from '../../lib/planner/types';
+
+export interface MapLink {
+  from: Site;
+  to: Site;
+  verdict: Verdict;
+  /** Drawn fainter: a link that is not the node's best one. */
+  faint: boolean;
+}
+
+export interface Ghost {
+  lat: number;
+  lon: number;
+  label: string;
+}
+
+export interface Hover {
+  lat: number;
+  lon: number;
+  groundM: number;
+  buildingM: number;
+}
+
+const props = defineProps<{
+  pack: TerrainPack;
+  buildingsUrl: string;
+  sites: Site[];
+  verdicts: Record<string, Verdict | undefined>;
+  links: MapLink[];
+  ghosts: Ghost[];
+  selectedId: string | null;
+  /** What a click on the map does. */
+  mode: 'select' | 'gateway' | 'node';
+  editable: boolean;
+  coverage: CoverageGrid | null;
+  threeD: boolean;
+  showBuildings: boolean;
+  labels: { gateway: string; node: string };
+}>();
+
+const emit = defineEmits<{
+  place: [lat: number, lon: number];
+  move: [id: string, lat: number, lon: number];
+  select: [id: string | null];
+  hover: [hover: Hover | null];
+  ghost: [index: number];
+}>();
+
+/** Colours shared with the legend and the lists (see PlannerView). */
+const VERDICT_COLOR: Record<Verdict, string> = {
+  good: '#1f9d55',
+  weak: '#d98a00',
+  none: '#d23b34',
+};
+
+const { theme, isDark } = useTheme();
+setWorkerUrl(workerUrl);
+
+// One protocol for the whole app; it serves whichever pack the open planner uses.
+let servedPack: TerrainPack | null = null;
+let protocolAdded = false;
+function serveTerrain(pack: TerrainPack): void {
+  servedPack = pack;
+  if (protocolAdded) return;
+  protocolAdded = true;
+  addProtocol('atrigrid-dem', async (request) => {
+    const [z, x, y] = request.url.replace('atrigrid-dem://', '').split('/').map(Number);
+    if (!servedPack) throw new Error('terrain not loaded');
+    return { data: await demTilePng(servedPack, z, x, y) };
+  });
+}
+
+/** GeoJSON as the map takes it. */
+type GeoData = Exclude<Parameters<GeoJSONSource['setData']>[0], string>;
+
+const container = ref<HTMLDivElement | null>(null);
+const map = shallowRef<MapLibreMap | null>(null);
+const failed = ref(false);
+let styleReady = false;
+let buildings: GeoData | null = null;
+const markers = new Map<string, Marker>();
+const ghostMarkers: Marker[] = [];
+
+async function loadBuildings(): Promise<void> {
+  try {
+    const response = await fetch(props.buildingsUrl);
+    if (!response.ok || !response.body) return;
+    const head = new Uint8Array(await response.clone().arrayBuffer(), 0, 2);
+    const zipped = head[0] === 0x1f && head[1] === 0x8b;
+    const stream = zipped
+      ? response.body.pipeThrough(new DecompressionStream('gzip'))
+      : response.body;
+    buildings = (await new Response(stream).json()) as GeoData;
+    const m = map.value;
+    if (m && styleReady) (m.getSource('planner-buildings') as GeoJSONSource)?.setData(buildings);
+  } catch {
+    // The map still works without the 3D buildings; the calculation does not use this file.
+  }
+}
+
+function linkFeatures(): GeoData {
+  return {
+    type: 'FeatureCollection',
+    features: props.links.map((l) => ({
+      type: 'Feature',
+      properties: { color: VERDICT_COLOR[l.verdict], faint: l.faint },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [l.from.lon, l.from.lat],
+          [l.to.lon, l.to.lat],
+        ],
+      },
+    })),
+  };
+}
+
+/** Everything the planner adds on top of the basemap; redone after a theme change. */
+function decorate(m: MapLibreMap): void {
+  const box = props.pack.header.bbox;
+  const firstLabel = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
+
+  // The basemap's own flat buildings would fight with ours.
+  for (const layer of m.getStyle().layers) {
+    if ('source-layer' in layer && layer['source-layer'] === 'building')
+      m.setLayoutProperty(layer.id, 'visibility', 'none');
+  }
+
+  const dem = {
+    type: 'raster-dem' as const,
+    tiles: ['atrigrid-dem://{z}/{x}/{y}'],
+    tileSize: 256,
+    encoding: 'terrarium' as const,
+    minzoom: 9,
+    maxzoom: 13,
+    bounds: [box.west, box.south, box.east, box.north] as [number, number, number, number],
+  };
+  // Two sources: sharing one between terrain and hillshade makes the shading flicker.
+  m.addSource('planner-dem', dem);
+  m.addSource('planner-hillshade', dem);
+  m.addLayer(
+    {
+      id: 'planner-hillshade',
+      type: 'hillshade',
+      source: 'planner-hillshade',
+      paint: {
+        'hillshade-exaggeration': 0.45,
+        'hillshade-shadow-color': isDark.value ? '#000814' : '#3d5566',
+        'hillshade-highlight-color': isDark.value ? '#35576b' : '#ffffff',
+      },
+    },
+    firstLabel,
+  );
+
+  m.addSource('planner-coverage', {
+    type: 'image',
+    url: BLANK,
+    coordinates: [
+      [box.west, box.north],
+      [box.east, box.north],
+      [box.east, box.south],
+      [box.west, box.south],
+    ],
+  });
+  m.addLayer(
+    {
+      id: 'planner-coverage',
+      type: 'raster',
+      source: 'planner-coverage',
+      paint: { 'raster-opacity': 0.55, 'raster-resampling': 'nearest', 'raster-fade-duration': 0 },
+      layout: { visibility: 'none' },
+    },
+    firstLabel,
+  );
+
+  m.addSource('planner-buildings', {
+    type: 'geojson',
+    data: buildings ?? { type: 'FeatureCollection', features: [] },
+  });
+  m.addLayer(
+    {
+      id: 'planner-buildings',
+      type: 'fill-extrusion',
+      source: 'planner-buildings',
+      minzoom: 12,
+      paint: {
+        'fill-extrusion-height': ['get', 'h'],
+        'fill-extrusion-base': 0,
+        // Taller is darker, so height reads even when the map looks straight down.
+        'fill-extrusion-color': isDark.value
+          ? ['interpolate', ['linear'], ['get', 'h'], 0, '#2a4656', 15, '#4f7488', 40, '#9cc3d6']
+          : ['interpolate', ['linear'], ['get', 'h'], 0, '#f1ede6', 15, '#cdbfa9', 40, '#8a765a'],
+        'fill-extrusion-opacity': 0.9,
+      },
+    },
+    firstLabel,
+  );
+
+  m.addSource('planner-links', { type: 'geojson', data: linkFeatures() });
+  m.addLayer({
+    id: 'planner-links',
+    type: 'line',
+    source: 'planner-links',
+    layout: { 'line-cap': 'round' },
+    paint: {
+      'line-color': ['get', 'color'],
+      'line-width': ['case', ['get', 'faint'], 1.5, 3],
+      'line-opacity': ['case', ['get', 'faint'], 0.45, 0.95],
+    },
+  });
+
+  styleReady = true;
+  applyView();
+  applyCoverage();
+}
+
+const BLANK =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+
+function applyView(): void {
+  const m = map.value;
+  if (!m || !styleReady) return;
+  m.setTerrain(props.threeD ? { source: 'planner-dem', exaggeration: 1 } : null);
+  m.easeTo({ pitch: props.threeD ? 55 : 0, duration: 500 });
+  m.setLayoutProperty('planner-buildings', 'visibility', props.showBuildings ? 'visible' : 'none');
+  m.setPaintProperty('planner-buildings', 'fill-extrusion-height', props.threeD ? ['get', 'h'] : 0);
+}
+
+const COVER_RGBA: Record<number, [number, number, number, number]> = {
+  [COVER_GOOD]: [31, 157, 85, 255],
+  [COVER_WEAK]: [217, 138, 0, 255],
+  [COVER_NO_LINK]: [210, 59, 52, 255],
+};
+
+function applyCoverage(): void {
+  const m = map.value;
+  if (!m || !styleReady) return;
+  const grid = props.coverage;
+  if (!grid) {
+    m.setLayoutProperty('planner-coverage', 'visibility', 'none');
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = grid.cols;
+  canvas.height = grid.rows;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  const image = context.createImageData(grid.cols, grid.rows);
+  for (let i = 0; i < grid.cells.length; i++) {
+    const rgba = COVER_RGBA[grid.cells[i]];
+    if (rgba) image.data.set(rgba, i * 4);
+  }
+  context.putImageData(image, 0, 0);
+  const { south, west, north, east } = grid.bbox;
+  (m.getSource('planner-coverage') as ImageSource).updateImage({
+    url: canvas.toDataURL(),
+    coordinates: [
+      [west, north],
+      [east, north],
+      [east, south],
+      [west, south],
+    ],
+  });
+  m.setLayoutProperty('planner-coverage', 'visibility', 'visible');
+}
+
+function markerElement(): HTMLElement {
+  const el = document.createElement('button');
+  el.type = 'button';
+  el.className = 'planner-site';
+  return el;
+}
+
+function paintMarker(el: HTMLElement, site: Site): void {
+  const verdict = props.verdicts[site.id];
+  el.dataset.kind = site.kind;
+  el.dataset.selected = String(site.id === props.selectedId);
+  el.style.setProperty(
+    '--site',
+    site.kind === 'gateway' ? 'var(--ink)' : verdict ? VERDICT_COLOR[verdict] : 'var(--ink-3)',
+  );
+  el.title = site.name;
+  el.setAttribute(
+    'aria-label',
+    `${site.kind === 'gateway' ? props.labels.gateway : props.labels.node}: ${site.name}`,
+  );
+  el.textContent = site.kind === 'gateway' ? '▲' : '';
+}
+
+function syncMarkers(): void {
+  const m = map.value;
+  if (!m) return;
+  const seen = new Set<string>();
+  for (const site of props.sites) {
+    seen.add(site.id);
+    let marker = markers.get(site.id);
+    if (!marker) {
+      const el = markerElement();
+      const id = site.id;
+      el.addEventListener('click', (event) => {
+        event.stopPropagation();
+        emit('select', id);
+      });
+      marker = new Marker({ element: el, draggable: props.editable })
+        .setLngLat([site.lon, site.lat])
+        .addTo(m);
+      marker.on('dragend', () => {
+        const at = marker?.getLngLat();
+        if (at) emit('move', id, at.lat, at.lng);
+      });
+      markers.set(id, marker);
+    } else {
+      const at = marker.getLngLat();
+      if (at.lat !== site.lat || at.lng !== site.lon) marker.setLngLat([site.lon, site.lat]);
+      marker.setDraggable(props.editable);
+    }
+    paintMarker(marker.getElement(), site);
+  }
+  for (const [id, marker] of markers) {
+    if (!seen.has(id)) {
+      marker.remove();
+      markers.delete(id);
+    }
+  }
+}
+
+function syncGhosts(): void {
+  const m = map.value;
+  if (!m) return;
+  while (ghostMarkers.length) ghostMarkers.pop()?.remove();
+  props.ghosts.forEach((ghost, index) => {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'planner-ghost';
+    el.textContent = String(index + 1);
+    el.title = ghost.label;
+    el.setAttribute('aria-label', ghost.label);
+    el.addEventListener('click', (event) => {
+      event.stopPropagation();
+      emit('ghost', index);
+    });
+    ghostMarkers.push(new Marker({ element: el }).setLngLat([ghost.lon, ghost.lat]).addTo(m));
+  });
+}
+
+onMounted(() => {
+  if (!container.value) return;
+  serveTerrain(props.pack);
+  const box = props.pack.header.bbox;
+  let m: MapLibreMap;
+  try {
+    m = new MapLibreMap({
+      container: container.value,
+      style: config.mapStyle[theme.value],
+      center: [35.836, 34.437],
+      zoom: 13.2,
+      pitch: props.threeD ? 55 : 0,
+      bearing: 0,
+      minZoom: 10,
+      maxZoom: 18,
+      maxPitch: 75,
+      maxBounds: [
+        [box.west - 0.08, box.south - 0.06],
+        [box.east + 0.08, box.north + 0.06],
+      ],
+      attributionControl: { compact: true },
+    });
+  } catch {
+    failed.value = true; // no WebGL
+    return;
+  }
+  map.value = m;
+  m.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
+  m.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left');
+  m.on('style.load', () => decorate(m));
+  m.once('load', () => {
+    container.value
+      ?.querySelector('.maplibregl-ctrl-attrib')
+      ?.classList.remove('maplibregl-compact-show');
+  });
+  m.on('error', (event) => {
+    if (!styleReady && /style|fetch|network/i.test(String(event.error?.message)))
+      failed.value = true;
+  });
+  m.on('click', (event) => {
+    if (props.mode === 'select') emit('select', null);
+    else emit('place', event.lngLat.lat, event.lngLat.lng);
+  });
+  m.on('mousemove', (event) => {
+    const { lat, lng } = event.lngLat;
+    emit(
+      'hover',
+      props.pack.contains(lat, lng)
+        ? {
+            lat,
+            lon: lng,
+            groundM: props.pack.groundAt(lat, lng),
+            buildingM: props.pack.buildingAt(lat, lng),
+          }
+        : null,
+    );
+  });
+  m.on('mouseout', () => emit('hover', null));
+  syncMarkers();
+  syncGhosts();
+  void loadBuildings();
+});
+
+watch(
+  () => [props.sites, props.verdicts, props.selectedId, props.editable],
+  () => syncMarkers(),
+  { deep: true },
+);
+watch(() => props.ghosts, syncGhosts, { deep: true });
+watch(
+  () => props.links,
+  () => {
+    const m = map.value;
+    if (m && styleReady) (m.getSource('planner-links') as GeoJSONSource)?.setData(linkFeatures());
+  },
+  { deep: true },
+);
+watch(() => props.coverage, applyCoverage);
+watch(() => [props.threeD, props.showBuildings], applyView);
+watch(
+  () => props.mode,
+  (mode) => {
+    const canvas = map.value?.getCanvas();
+    if (canvas) canvas.style.cursor = mode === 'select' ? '' : 'crosshair';
+  },
+);
+watch(theme, (value) => {
+  styleReady = false;
+  map.value?.setStyle(config.mapStyle[value]);
+});
+
+onBeforeUnmount(() => {
+  for (const marker of markers.values()) marker.remove();
+  markers.clear();
+  map.value?.remove();
+  map.value = null;
+});
+
+defineExpose({
+  /** The part of the city in view, for "suggest within what I am looking at". */
+  bounds(): { south: number; west: number; north: number; east: number } | null {
+    const b = map.value?.getBounds();
+    return b
+      ? { south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() }
+      : null;
+  },
+  flyTo(lat: number, lon: number): void {
+    map.value?.easeTo({ center: [lon, lat], zoom: Math.max(map.value.getZoom(), 15) });
+  },
+});
+</script>
+
+<template>
+  <div class="relative size-full">
+    <div ref="container" class="size-full" />
+    <p
+      v-if="failed"
+      class="absolute inset-0 grid place-items-center bg-sunken p-6 text-center text-sm text-ink-2"
+    >
+      <slot name="failed" />
+    </p>
+  </div>
+</template>
+
+<style>
+.planner-site {
+  --site: var(--ink-3);
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  border: 2.5px solid var(--surface);
+  background: var(--site);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.45);
+  cursor: pointer;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--surface);
+}
+.planner-site[data-kind='gateway'] {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.planner-site[data-selected='true'] {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.planner-site:focus-visible,
+.planner-ghost:focus-visible {
+  outline: 3px solid var(--brand);
+  outline-offset: 2px;
+}
+.planner-ghost {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 2px dashed var(--brand);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  color: var(--brand);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+</style>
