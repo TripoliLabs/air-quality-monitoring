@@ -42,21 +42,83 @@ export function demTilePixels(
   return out;
 }
 
+const CRC_TABLE = (() => {
+  const table = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    table[n] = c >>> 0;
+  }
+  return table;
+})();
+
+function crc32(bytes: Uint8Array): number {
+  let c = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(12 + data.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+}
+
+/**
+ * RGBA pixels as a PNG, written byte by byte.
+ *
+ * Not drawn through a canvas on purpose. Some browsers (Brave, Firefox with
+ * fingerprinting protection) change a few canvas pixels by one step so a site
+ * cannot recognise the device. One step in the red channel is 256 m of height
+ * here, which showed up as needles standing on the map.
+ */
+export async function encodePng(
+  pixels: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<ArrayBuffer> {
+  const stride = width * 4;
+  const raw = new Uint8Array((stride + 1) * height);
+  for (let y = 0; y < height; y++) {
+    // Each row starts with its filter type; 0 means the bytes are stored as they are.
+    raw.set(pixels.subarray(y * stride, (y + 1) * stride), y * (stride + 1) + 1);
+  }
+  const packed = new Uint8Array(
+    await new Response(
+      new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate')),
+    ).arrayBuffer(),
+  );
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8; // bits per channel
+  header[9] = 6; // colour type: RGBA
+  const parts = [
+    new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', header),
+    pngChunk('IDAT', packed),
+    pngChunk('IEND', new Uint8Array(0)),
+  ];
+  const out = new Uint8Array(parts.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out.buffer;
+}
+
 /** The same tile as a PNG, which is what the map asks for. */
-export async function demTilePng(
+export function demTilePng(
   pack: TerrainPack,
   z: number,
   x: number,
   y: number,
 ): Promise<ArrayBuffer> {
-  const canvas = new OffscreenCanvas(DEM_TILE_SIZE, DEM_TILE_SIZE);
-  const context = canvas.getContext('2d');
-  if (!context) throw new Error('no 2D canvas');
-  const pixels = demTilePixels(pack, z, x, y);
-  context.putImageData(
-    new ImageData(pixels as Uint8ClampedArray<ArrayBuffer>, DEM_TILE_SIZE),
-    0,
-    0,
-  );
-  return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
+  return encodePng(demTilePixels(pack, z, x, y), DEM_TILE_SIZE, DEM_TILE_SIZE);
 }

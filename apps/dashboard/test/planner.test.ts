@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   computeCoverage,
@@ -5,7 +6,7 @@ import {
   COVER_NO_LINK,
   COVER_NONE,
 } from '../src/lib/planner/coverage';
-import { demTilePixels } from '../src/lib/planner/dem-tiles';
+import { demTilePixels, encodePng } from '../src/lib/planner/dem-tiles';
 import { analyzePath, eirpDbm, linkBudget } from '../src/lib/planner/link';
 import { analyzePlan } from '../src/lib/planner/plan';
 import {
@@ -446,5 +447,34 @@ describe('terrain tiles for the map', () => {
     // A tile far away is all sea level.
     const far = demTilePixels(pack, z, x + 50, y);
     expect(far[0] * 256 + far[1] + far[2] / 256 - 32768).toBe(0);
+  });
+
+  it('writes the tile as a PNG that holds every pixel exactly', async () => {
+    // Heights must survive untouched: one step in the red channel is 256 m.
+    const width = 5;
+    const height = 3;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 37 + 11) % 256;
+    const png = new Uint8Array(await encodePng(pixels, width, height));
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const view = new DataView(png.buffer);
+    expect(String.fromCharCode(...png.subarray(12, 16))).toBe('IHDR');
+    expect([view.getUint32(16), view.getUint32(20), png[24], png[25]]).toEqual([
+      width,
+      height,
+      8,
+      6,
+    ]);
+    const dataLength = view.getUint32(33);
+    expect(String.fromCharCode(...png.subarray(37, 41))).toBe('IDAT');
+    const rows = inflateSync(png.subarray(41, 41 + dataLength));
+    const back: number[] = [];
+    for (let y = 0; y < height; y++) {
+      const start = y * (width * 4 + 1);
+      expect(rows[start]).toBe(0);
+      back.push(...rows.subarray(start + 1, start + 1 + width * 4));
+    }
+    expect(back).toEqual([...pixels]);
+    expect(String.fromCharCode(...png.subarray(png.length - 8, png.length - 4))).toBe('IEND');
   });
 });
