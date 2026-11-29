@@ -1,9 +1,16 @@
-import { CONFIGURATION_COMMAND_NAMES, SENSOR_STATUSES } from '@aq/contracts';
+import {
+  CONFIGURATION_COMMAND_NAMES,
+  PLAN_VISIBILITIES,
+  PLANNER_ROLES,
+  type PlanData,
+  SENSOR_STATUSES,
+} from '@aq/contracts';
 import {
   boolean,
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgTable,
   text,
   timestamp,
@@ -59,3 +66,39 @@ export const configCommands = pgTable(
 
 export type ConfigCommandRow = typeof configCommands.$inferSelect;
 export type NewConfigCommandRow = typeof configCommands.$inferInsert;
+
+/**
+ * People and tools allowed into the gateway planner. Each has a personal access
+ * key; only its SHA-256 is kept, so a copy of the database opens nothing.
+ */
+export const plannerMembers = pgTable('planner_members', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  role: text('role', { enum: PLANNER_ROLES }).notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+  revokedAt: timestamp('revoked_at', { withTimezone: true }),
+});
+
+export type PlannerMemberRow = typeof plannerMembers.$inferSelect;
+
+/** A saved plan. `version` rises with every save and guards against overwriting someone's work. */
+export const plannerPlans = pgTable(
+  'planner_plans',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    visibility: text('visibility', { enum: PLAN_VISIBILITIES }).notNull().default('team'),
+    data: jsonb('data').$type<PlanData>().notNull(),
+    version: integer('version').notNull().default(1),
+    createdBy: text('created_by').notNull(),
+    updatedBy: text('updated_by').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  },
+  (t) => [index('planner_plans_updated_idx').on(t.updatedAt)],
+);
+
+export type PlannerPlanRow = typeof plannerPlans.$inferSelect;

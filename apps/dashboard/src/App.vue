@@ -62,10 +62,10 @@ onMounted(() => void store.start());
       <RouterView v-else />
     </main>
 
-    <AppFooter class="md:pb-0" :class="inAir ? 'pb-16' : ''" />
+    <AppFooter v-if="!route.meta.tool" class="md:pb-0" :class="inAir ? 'pb-16' : ''" />
     <AppTabBar v-if="inAir" />
 
-    <InstallCard :above-tab-bar="inAir" />
+    <InstallCard v-if="!route.meta.tool" :above-tab-bar="inAir" />
     <UpdateToast :above-tab-bar="inAir" />
     <InstallSheet />
   </div>

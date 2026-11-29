@@ -6,6 +6,7 @@ import { AuthModule } from './auth/auth.module';
 import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { OverviewModule } from './overview/overview.module';
+import { PlannerModule } from './planner/planner.module';
 import { RealtimeModule } from './realtime/realtime.module';
 import { RedisModule } from './redis/redis.module';
 import { SensorsModule } from './sensors/sensors.module';
@@ -26,6 +27,7 @@ import { SensorsModule } from './sensors/sensors.module';
     HealthModule,
     SensorsModule,
     OverviewModule,
+    PlannerModule,
     RealtimeModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

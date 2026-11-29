@@ -32,7 +32,8 @@ async function bootstrap(): Promise<void> {
 
   // Security headers (CSP disabled so the Swagger UI assets load).
   app.use(helmet({ contentSecurityPolicy: false }));
-  app.enableCors({ origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173' });
+  // Credentials: the planner's sign-in cookie, when the dashboard runs on another port in dev.
+  app.enableCors({ origin: process.env.CORS_ORIGIN ?? 'http://localhost:5173', credentials: true });
 
   // Runtime request validation at the API boundary (ADR-002), via the Zod DTOs.
   app.useGlobalPipes(new ZodValidationPipe());

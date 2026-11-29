@@ -1,7 +1,8 @@
 # Field deployment: where nodes and gateways go
 
 How to place nodes and the gateway in Tripoli, what the rules are based on, and what
-is still an assumption.
+is still an assumption. Try a layout in the [gateway planner](planner.md) before
+going out.
 
 Nothing here replaces a test on the street. Concrete, steel and hills decide the real
 result. See [Before fixing any site](#before-fixing-any-site).

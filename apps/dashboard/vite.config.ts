@@ -127,6 +127,9 @@ export default defineConfig(({ mode }) => {
             'assets/TrendChart-*',
             'assets/gsap-*',
             'assets/ScrollTrigger-*',
+            // The gateway planner is a tool for the team; nobody else needs it installed.
+            'assets/PlannerView-*',
+            'assets/coverage.worker-*',
           ],
           maximumFileSizeToCacheInBytes: 200 * 1024,
           // Hashed files never change, so their name is their version.
@@ -146,6 +149,13 @@ export default defineConfig(({ mode }) => {
                 sameOrigin &&
                 (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/')),
               handler: 'NetworkOnly',
+            },
+            // The planner's ground and building heights: kept once seen, refreshed in the background.
+            {
+              urlPattern: ({ url, sameOrigin }) =>
+                sameOrigin && url.pathname.startsWith('/planner-data/'),
+              handler: 'StaleWhileRevalidate',
+              options: { cacheName: 'planner-data', expiration: { maxEntries: 6 } },
             },
             // The white paper is a 10 MB download, not part of the app.
             {

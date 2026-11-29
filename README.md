@@ -505,6 +505,7 @@ We chose AGPL to ensure this project **remains open source forever**. We built t
 - [Infrastructure](infra/README.md) · [Deployment](deploy/README.md) — provisioning + runtime composition
 - [Production Deployment & Runbooks](docs/production-deployment.md) — netcup, no-downtime deploys, secrets, backups
 - [Field deployment](docs/field-deployment.md) — where nodes and the gateway go, mounting, radio rules, open assumptions
+- [Gateway planner](docs/planner.md) — the map tool for placing gateways and nodes: access keys, how it is worked out, its data, the command line
 - [Hardware BOM](hardware/bom/) — bill of materials
 
 > User guides (getting started, hardware assembly, calibration, operations) will be
