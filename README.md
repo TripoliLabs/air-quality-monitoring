@@ -505,6 +505,7 @@ We chose AGPL to ensure this project **remains open source forever**. We built t
 - [Remote node configuration](docs/remote-node-configuration.md) — sending a config command to a node, and what its status means
 - [Infrastructure](infra/README.md) · [Deployment](deploy/README.md) — provisioning + runtime composition
 - [Production Deployment & Runbooks](docs/production-deployment.md) — netcup, no-downtime deploys, secrets, backups
+- [Gateway planner](docs/planner.md) — the map tool for placing gateways and nodes: access keys, how it is worked out, its data, the command line
 - [Hardware BOM](hardware/bom/) — bill of materials
 
 > User guides (getting started, hardware assembly, calibration, operations) will be
