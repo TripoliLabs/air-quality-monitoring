@@ -786,6 +786,7 @@ export default {
     },
     view: {
       threeD: '3D',
+      area: 'Area with height data',
       buildings: 'Buildings',
     },
     hover: {

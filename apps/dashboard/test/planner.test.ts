@@ -1,3 +1,4 @@
+import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   computeCoverage,
@@ -5,7 +6,7 @@ import {
   COVER_NO_LINK,
   COVER_NONE,
 } from '../src/lib/planner/coverage';
-import { demTilePixels } from '../src/lib/planner/dem-tiles';
+import { DEM_FADE_M, demTilePixels, displayGround, encodePng } from '../src/lib/planner/dem-tiles';
 import { analyzePath, eirpDbm, linkBudget } from '../src/lib/planner/link';
 import { analyzePlan } from '../src/lib/planner/plan';
 import {
@@ -427,7 +428,7 @@ describe('suggestions', () => {
 });
 
 describe('terrain tiles for the map', () => {
-  it('encodes the ground height of each pixel, and sea level outside the pack', () => {
+  it('encodes the ground height of each pixel, and sea level far outside the pack', () => {
     const pack = makePack(() => 123.5);
     // Zoom 13 tile over the middle of the test square (lat 34.41, lon 35.81).
     const z = 13;
@@ -441,10 +442,58 @@ describe('terrain tiles for the map', () => {
       pixels[o] * 256 + pixels[o + 1] + pixels[o + 2] / 256 - 32768;
     const heights = new Set<number>();
     for (let o = 0; o < pixels.length; o += 4) heights.add(Math.round(height(o) * 10) / 10);
-    expect([...heights].sort()).toEqual([0, 123.5]);
+    // Inside the pack every pixel is the ground; past its edge the height eases down.
+    expect(Math.max(...heights)).toBe(123.5);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(0);
     expect(pixels[3]).toBe(255);
     // A tile far away is all sea level.
     const far = demTilePixels(pack, z, x + 50, y);
     expect(far[0] * 256 + far[1] + far[2] / 256 - 32768).toBe(0);
+  });
+
+  it('eases the drawn ground down past the edge of the pack, with no wall', () => {
+    const pack = makePack(() => 400);
+    const { north, east } = pack.header.bbox;
+    const lat = north - 0.001;
+    const metresPerDegree = 111_320 * Math.cos((lat * Math.PI) / 180);
+    const at = (metres: number): number =>
+      displayGround(pack, lat, east + metres / metresPerDegree);
+    expect(at(-50)).toBeCloseTo(400, 5);
+    // Just outside is almost the edge height, not a drop to zero.
+    expect(at(20)).toBeGreaterThan(399);
+    expect(at(DEM_FADE_M / 2)).toBeCloseTo(200, 0);
+    expect(at(DEM_FADE_M)).toBe(0);
+    expect(at(DEM_FADE_M * 3)).toBe(0);
+    // Never steeper than a hillside: at most 1 m down per 4 m out.
+    for (let m = 0; m < DEM_FADE_M; m += 50) expect(at(m) - at(m + 50)).toBeLessThan(12.5);
+  });
+
+  it('writes the tile as a PNG that holds every pixel exactly', async () => {
+    // Heights must survive untouched: one step in the red channel is 256 m.
+    const width = 5;
+    const height = 3;
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < pixels.length; i++) pixels[i] = (i * 37 + 11) % 256;
+    const png = new Uint8Array(await encodePng(pixels, width, height));
+    expect([...png.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const view = new DataView(png.buffer);
+    expect(String.fromCharCode(...png.subarray(12, 16))).toBe('IHDR');
+    expect([view.getUint32(16), view.getUint32(20), png[24], png[25]]).toEqual([
+      width,
+      height,
+      8,
+      6,
+    ]);
+    const dataLength = view.getUint32(33);
+    expect(String.fromCharCode(...png.subarray(37, 41))).toBe('IDAT');
+    const rows = inflateSync(png.subarray(41, 41 + dataLength));
+    const back: number[] = [];
+    for (let y = 0; y < height; y++) {
+      const start = y * (width * 4 + 1);
+      expect(rows[start]).toBe(0);
+      back.push(...rows.subarray(start + 1, start + 1 + width * 4));
+    }
+    expect(back).toEqual([...pixels]);
+    expect(String.fromCharCode(...png.subarray(png.length - 8, png.length - 4))).toBe('IEND');
   });
 });
