@@ -132,7 +132,8 @@ one of them.
 | Ground height | Copernicus DEM GLO-30 | 30 m grid | Free with attribution |
 | Building outlines and heights | GlobalBuildingAtlas | 29,820 buildings | Heights CC BY-NC 4.0; outlines ODbL and CC BY-NC 4.0 |
 | Average building height | GHSL GHS-BUILT-H R2023A | 100 m squares, 2018 | CC BY 4.0 |
-| Tagged heights and floors | OpenStreetMap | 234 buildings | ODbL |
+| Tagged heights and floors | OpenStreetMap | 236 buildings | ODbL |
+| Buildings the atlas lacks | OpenStreetMap | 121 buildings, fetched 29 Nov 2026 | ODbL |
 
 The area covered is 34.37 to 34.48 N, 35.78 to 35.92 E: Tripoli, Mina, and the hills
 east and south of the city.
@@ -149,13 +150,18 @@ files are not.
   30 m cell it subtracts the built share times the mean building height, never going
   below the lowest ground within 60 m. This is an approximation.
 - **Building heights.** The atlas alone rates tall buildings in Tripoli far too low.
-  Against the 234 buildings OpenStreetMap has a height or floor count for, it was 7 m
+  Against the 236 buildings OpenStreetMap has a height or floor count for, it was 7 m
   too low at the median, and blocks of 20 m and more came out near 8 m. The build
   scales the buildings in every 100 m square until their average matches GHSL, which
-  brings the median error to +0.9 m. Single buildings can still be several metres off.
-  The 234 tagged buildings use their tagged value.
+  brings the median error to +0.4 m. Single buildings can still be several metres off.
+  The 236 tagged buildings use their tagged value.
 - **Age.** The outlines and heights describe roughly 2018 to 2023. A new tower is not
-  in the data.
+  in the data, and some older buildings were missed.
+- **Missing buildings.** The build adds every OpenStreetMap building the atlas lacks.
+  On 29 November 2026 that was 121 buildings: OpenStreetMap had 5,510 here, and 5,389
+  were already in the atlas. An added building takes its tagged height, or else the
+  typical height of the buildings within about 150 m. A missing building makes links
+  behind it look better than they are.
 
 So: trust it for hills and for the general height of a neighbourhood, and treat a link
 that only just clears one building as undecided.
@@ -170,6 +176,17 @@ The first run downloads about 3 GB into the cache folder. It writes
 `tripoli.agtp` (ground and building heights, 0.6 MB) and
 `tripoli-buildings.geojson.gz` (outlines for the 3D view, 0.9 MB). `--bbox` builds
 another area; the building files it downloads cover 30 to 35 N, 35 to 40 E.
+
+### Adding a building that is missing
+
+The data is a fixed file. It does not update by itself.
+
+1. On [openstreetmap.org](https://www.openstreetmap.org), sign in, choose Edit, and
+   trace the building over the aerial photo. Tag it as a building and give it its
+   number of floors (`building:levels`).
+2. Rebuild the data, after deleting `osm-buildings.json` from the cache folder so the
+   build fetches OpenStreetMap again.
+3. Commit the two files in `apps/dashboard/public/planner-data/`.
 
 ## Command line
 

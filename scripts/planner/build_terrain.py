@@ -19,8 +19,14 @@ Sources (downloaded into --cache on the first run, about 3 GB):
   - GHSL GHS-BUILT-H R2023A: the average building height of every 100 m
     square (CC BY 4.0). Buildings in a square are scaled up until their
     average matches it.
-  - OpenStreetMap: where a building carries a height or a number of floors,
-    that wins (ODbL).
+  - OpenStreetMap, fetched fresh on each run unless cached (ODbL):
+      * where a building carries a height or a number of floors, that wins;
+      * buildings the atlas does not have are added. The atlas is some years
+        old and misses buildings. An added
+        building takes its tagged height, else the typical height of the
+        buildings around it.
+    A building missing from both can be drawn on openstreetmap.org; it shows
+    up here on the next run (delete osm-buildings.json from --cache first).
 
 Steps:
   1. Cut the ground grid for the area out of the DEM tile.
@@ -44,6 +50,7 @@ import math
 import re
 import struct
 import sys
+import time
 import zipfile
 from pathlib import Path
 
@@ -71,7 +78,15 @@ GHSL_URL = (
     "GHS_BUILT_H_ANBH_E2018_GLOBE_R2023A_54009_100/V1-0/tiles/"
     "GHS_BUILT_H_ANBH_E2018_GLOBE_R2023A_54009_100_V1_0_{tile}.zip"
 )
-OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+)
+OVERLAP_PRESENT = 0.2  # an OpenStreetMap building this much covered by the atlas is already there
+MIN_ADDED_M2 = 12.0  # smaller outlines are sheds and kiosks
+NEAR_M = 150.0  # "the buildings around it", for the height of an added building
+FALLBACK_FLOORS = 2  # an added building with no tag and no neighbours
 FLOOR_M = 3.2  # one storey, for buildings tagged with floors only
 MAX_SCALE = 4.0  # never stretch a building's height by more than this
 
@@ -192,35 +207,134 @@ def scale_to_area_average(buildings: list[dict], ghsl_tif: Path, m_lon: float, m
     print(f"  {scaled} buildings scaled up to their 100 m square's average height")
 
 
-def osm_tagged(cache: Path, bbox: tuple[float, float, float, float]) -> list[tuple[float, float, float]]:
-    """Buildings OpenStreetMap gives a height or floor count for: lon, lat, metres."""
-    dest = cache / "osm-tagged.json"
+def tagged_metres(tags: dict) -> float | None:
+    """Height from OpenStreetMap tags: a height in metres, else floors."""
+    try:
+        if "height" in tags:
+            metres = float(tags["height"].lower().replace("m", "").strip())
+        else:
+            metres = float(tags["building:levels"]) * FLOOR_M
+    except (KeyError, ValueError):
+        return None
+    return metres if 2 <= metres <= 200 else None
+
+
+def osm_buildings(cache: Path, bbox: tuple[float, float, float, float]) -> list[dict]:
+    """Every building OpenStreetMap has in the area: outline rings and a tagged height or None."""
+    dest = cache / "osm-buildings.json"
     if not dest.exists():
         south, west, north, east = bbox
         box = f"{south},{west},{north},{east}"
         query = (
-            f'[out:json][timeout:60];(way["building"]["building:levels"]({box});'
-            f'way["building"]["height"]({box}););out center tags;'
+            f'[out:json][timeout:150];(way["building"]({box});'
+            f'relation["building"]["type"="multipolygon"]({box}););out geom tags;'
         )
-        try:
-            r = requests.post(OVERPASS, data={"data": query}, timeout=90,
-                              headers={"User-Agent": "atrigrid-terrain-build/1.0"})
-            r.raise_for_status()
-            dest.write_text(json.dumps(r.json()["elements"]))
-        except Exception as e:  # noqa: BLE001 - the pack is still worth building without it
-            print(f"  OpenStreetMap heights not fetched ({e}); continuing without them")
+        wait, error = 10.0, None
+        for attempt in range(6):
+            for url in OVERPASS:
+                try:
+                    r = requests.post(url, data={"data": query}, timeout=200,
+                                      headers={"User-Agent": "atrigrid-terrain-build/1.0"})
+                    r.raise_for_status()
+                    dest.write_text(json.dumps(r.json()["elements"]))
+                    break
+                except Exception as e:  # noqa: BLE001 - try the next server
+                    error = e
+            if dest.exists():
+                break
+            print(f"  OpenStreetMap servers busy, waiting {wait:.0f} s ...", flush=True)
+            time.sleep(wait)
+            wait *= 2
+        else:
+            # The pack is still worth building without it.
+            print(f"  OpenStreetMap not fetched ({error}); continuing without it")
             return []
     out = []
     for e in json.loads(dest.read_text()):
-        tags, c = e.get("tags", {}), e.get("center")
-        try:
-            metres = (float(tags["height"].lower().replace("m", "").strip()) if "height" in tags
-                      else float(tags["building:levels"]) * FLOOR_M)
-        except (KeyError, ValueError):
-            continue
-        if c and 2 <= metres <= 200:
-            out.append((c["lon"], c["lat"], metres))
+        if e["type"] == "way":
+            lines = [e.get("geometry") or []]
+        else:
+            lines = [m.get("geometry") or [] for m in e.get("members", []) if m.get("role") != "inner"]
+        rings = [[(pt["lon"], pt["lat"]) for pt in line] for line in lines]
+        # Only closed outlines; a relation's outline split over several ways is skipped.
+        rings = [ring for ring in rings if len(ring) >= 4 and ring[0] == ring[-1]]
+        if rings:
+            out.append({"rings": rings, "metres": tagged_metres(e.get("tags", {}))})
     return out
+
+
+def add_missing(buildings: list[dict], osm: list[dict], bbox: tuple[float, float, float, float],
+                m_lon: float, m_lat: float) -> dict:
+    """Adds the OpenStreetMap buildings the atlas lacks. Returns the counts."""
+    south, west, north, east = bbox
+    cell = 2.0
+    cols, rows = round((east - west) * m_lon / cell), round((north - south) * m_lat / cell)
+
+    def to_px(pt: tuple[float, float]) -> tuple[float, float]:
+        return (pt[0] - west) * m_lon / cell, (north - pt[1]) * m_lat / cell
+
+    image = Image.new("1", (cols, rows), 0)
+    draw = ImageDraw.Draw(image)
+    for b in buildings:
+        for poly in b["polygons"]:
+            draw.polygon([to_px(p) for p in poly[0]], fill=1)
+    have = np.asarray(image, dtype=bool)
+
+    # Heights of the atlas buildings, by 150 m square, for "the buildings around it".
+    near: dict[tuple[int, int], list[float]] = {}
+    for b in buildings:
+        x, y = centroid(b["polygons"][0][0])
+        near.setdefault((int(x * m_lon // NEAR_M), int(y * m_lat // NEAR_M)), []).append(b["height"])
+
+    stats = {"osm": 0, "present": 0, "small": 0, "added": 0, "tagged": 0, "from_neighbours": 0,
+             "fallback": 0, "area": 0.0}
+    added = []
+    for o in osm:
+        for ring in o["rings"]:
+            x, y = centroid(ring)
+            if not (west <= x <= east and south <= y <= north):
+                continue
+            stats["osm"] += 1
+            area = ring_area_m2(ring, m_lon, m_lat)
+            pts = [to_px(p) for p in ring]
+            x0, y0 = max(0, math.floor(min(p[0] for p in pts))), max(0, math.floor(min(p[1] for p in pts)))
+            x1, y1 = min(cols, math.ceil(max(p[0] for p in pts)) + 1), min(rows, math.ceil(max(p[1] for p in pts)) + 1)
+            if x1 <= x0 or y1 <= y0:
+                continue
+            small = Image.new("1", (x1 - x0, y1 - y0), 0)
+            ImageDraw.Draw(small).polygon([(px - x0, py - y0) for px, py in pts], fill=1)
+            mask = np.asarray(small, dtype=bool)
+            if mask.sum() and (mask & have[y0:y1, x0:x1]).sum() / mask.sum() >= OVERLAP_PRESENT:
+                stats["present"] += 1
+                continue
+            if area < MIN_ADDED_M2 or not mask.sum():
+                stats["small"] += 1
+                continue
+            if o["metres"] is not None:
+                height, how = o["metres"], "tagged"
+            else:
+                kx, ky = int(x * m_lon // NEAR_M), int(y * m_lat // NEAR_M)
+                around = [h for dx in (-1, 0, 1) for dy in (-1, 0, 1) for h in near.get((kx + dx, ky + dy), [])]
+                if len(around) >= 3:
+                    height, how = float(np.median(around)), "from_neighbours"
+                else:
+                    height, how = FALLBACK_FLOORS * FLOOR_M, "fallback"
+            stats[how] += 1
+            stats["added"] += 1
+            stats["area"] += area
+            added.append({"source": "osm-added", "height": height, "raw": height, "area": area,
+                          "polygons": [[ring]]})
+    buildings.extend(added)
+    print(f"  OpenStreetMap has {stats['osm']} buildings here: {stats['present']} already in the atlas, "
+          f"{stats['small']} too small to count, {stats['added']} added "
+          f"({stats['tagged']} with a tagged height, {stats['from_neighbours']} with the height typical "
+          f"around them, {stats['fallback']} at {FALLBACK_FLOORS} floors), {stats['area'] / 1e4:.1f} ha of roofs")
+    return stats
+
+
+def osm_tagged(osm: list[dict]) -> list[tuple[float, float, float]]:
+    """Buildings OpenStreetMap gives a height or floor count for: lon, lat, metres."""
+    return [(*centroid(o["rings"][0]), o["metres"]) for o in osm if o["metres"] is not None]
 
 
 def apply_osm(buildings: list[dict], tagged: list[tuple[float, float, float]]) -> None:
@@ -288,7 +402,10 @@ def main() -> int:
     m_lat = math.pi * EARTH_R / 180
     m_lon = m_lat * math.cos(math.radians((g_south + g_north) / 2))
     scale_to_area_average(buildings, ghsl_tif, m_lon, m_lat)
-    apply_osm(buildings, osm_tagged(args.cache, (g_south, g_west, g_north, g_east)))
+    atlas_count = len(buildings)
+    osm = osm_buildings(args.cache, (g_south, g_west, g_north, g_east))
+    apply_osm(buildings, osm_tagged(osm))
+    added = add_missing(buildings, osm, (g_south, g_west, g_north, g_east), m_lon, m_lat)
     b_rows = round((g_north - g_south) * m_lat / args.cell)
     b_cols = round((g_east - g_west) * m_lon / args.cell)
     image = Image.new("L", (b_cols, b_rows), 0)
@@ -355,7 +472,7 @@ def main() -> int:
             },
             {
                 "name": "GlobalBuildingAtlas",
-                "detail": f"{len(buildings)} building outlines, each with one height",
+                "detail": f"{atlas_count} building outlines, each with one height",
                 "licence": "Heights CC BY-NC 4.0 (non-commercial); outlines ODbL (Microsoft, OpenStreetMap contributors) and CC BY-NC 4.0",
                 "url": "https://github.com/zhu-xlab/GlobalBuildingAtlas",
             },
@@ -367,7 +484,8 @@ def main() -> int:
             },
             {
                 "name": "OpenStreetMap",
-                "detail": "Height or floor count, where a building is tagged with one",
+                "detail": f"Height or floor count, where a building is tagged with one, and "
+                          f"{added['added']} buildings the atlas does not have (fetched {datetime.date.today().isoformat()})",
                 "licence": "ODbL, (c) OpenStreetMap contributors",
                 "url": "https://www.openstreetmap.org/copyright",
             },
@@ -375,6 +493,7 @@ def main() -> int:
         "notes": [
             f"Buildings rated under {args.min_height:g} m were raised to {args.min_height:g} m.",
             "One height per building: no roof shapes, tanks, antennas or trees.",
+            "A building added from OpenStreetMap with no height tag takes the typical height of the buildings around it.",
         ],
     }
     header_bytes = json.dumps(header).encode()
