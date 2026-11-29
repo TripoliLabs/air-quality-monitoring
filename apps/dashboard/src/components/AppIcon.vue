@@ -24,7 +24,13 @@ export type IconName =
   | 'external'
   | 'download'
   | 'sort'
-  | 'close';
+  | 'close'
+  | 'undo'
+  | 'redo'
+  | 'trash'
+  | 'save'
+  | 'more'
+  | 'cursor';
 
 const props = defineProps<{
   name: IconName;
@@ -54,6 +60,12 @@ const PATHS: Record<IconName, string> = {
   download: 'M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 19.5h14',
   sort: 'm8 9 4-4 4 4M8 15l4 4 4-4',
   close: 'M6 6l12 12M18 6 6 18',
+  undo: 'M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
+  redo: 'm15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3',
+  save: 'M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4ZM8 4v5h7V4M8 20v-6h8v6',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  cursor: 'M5 3l6 16 2.2-6.8L20 10 5 3Z',
 };
 
 const path = computed(() => PATHS[props.name]);

@@ -64,17 +64,39 @@ command-line tool reads it from there.
 
 ## Using the map
 
-- **3D and Buildings** switches, top corner. The relief and the buildings are drawn
-  from the same data the calculation uses.
+- **3D, Buildings and Relief** switches, top corner of the map. Relief colours the
+  ground by height, pale green by the sea to brown on the high ground, and draws
+  contour lines: every 100 m from afar, every 50 m closer, every 10 m close in. The
+  relief and the buildings are drawn from the same data the calculation uses.
 - **Move the pointer** over the map to read the ground height and the building height.
-- **Add gateway / Add node**, then click the map. Drag a marker to move it.
-- **Select a site** to set its antenna height and whether that is measured from the
-  ground (a pole, a wall, a balcony) or from the roof of the building under it.
+- **Add gateway / Add node**, above the map, then click where it goes. The tool stays
+  on, so keep clicking to place more; press Done or Escape to finish. Drag a marker to
+  move it.
+- **Select a site** to open its panel: name, antenna height, and whether that height
+  is measured from the ground (a pole, a wall, a balcony) or from the roof of the
+  building under it.
 - **A node's colour** is its best link: green good, amber weak, red none.
-- **Select a node** to see its link to every gateway and a cross-section of the path.
+- **Select a node** to see its link to every gateway. The strip under the map opens
+  into a cross-section of the path; it stays open or closed as you left it.
 - **Select a gateway** and press "Show coverage" for a map of where a node at street
   level would have a link.
-- **Save** with the button or Ctrl+S.
+- **Remove** a site with the cross in the list, the button in its panel, or the Delete
+  key. **Clear all** empties the map.
+- **Undo and Redo** cover everything placed, moved, removed or changed, including
+  Clear all. They do not cover the plan's name or who may see it.
+- **Save** with the button or Ctrl+S. The bar shows whether there are unsaved changes.
+- **More** (the three dots) holds sharing by link, downloading the plan as a file,
+  and deleting it.
+
+| Key | Does |
+|---|---|
+| G | Add gateways |
+| N | Add nodes |
+| V or Escape | Back to selecting |
+| Delete | Remove the selected site |
+| Ctrl+Z | Undo |
+| Ctrl+Shift+Z or Ctrl+Y | Redo |
+| Ctrl+S | Save |
 
 ### Suggestions
 
