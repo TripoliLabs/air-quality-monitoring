@@ -112,7 +112,7 @@ apps/api            @aq/api         — NestJS public REST + WebSocket API
 services/ingestion  @aq/ingestion   — NestJS MQTT → decode → validate → AQI → DB pipeline
 packages/*          @aq/{domain,contracts,db,telemetry-codec}  — shared libraries
 firmware/           ESP32 firmware (C++ / PlatformIO + ESP-IDF)
-edge/ · infra/ · deploy/   — gateway config, OpenTofu, runtime composition
+edge/ · infra/ · deploy/   — gateway config, server bootstrap, production deploy
 ```
 
 ---
