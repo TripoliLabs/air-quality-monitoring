@@ -23,7 +23,9 @@ import {
   adviseNode,
   rooftopCandidates,
   streetTargets,
+  searchArea,
   suggestGateways,
+  suggestNodes,
 } from '../src/lib/planner/suggest';
 import { loadTerrainPack, TerrainPack, type TerrainHeader } from '../src/lib/planner/terrain';
 import { DEFAULT_RADIO, type Site } from '../src/lib/planner/types';
@@ -359,6 +361,63 @@ describe('suggestions', () => {
     expect(first.coveredAfter).toBe(first.adds);
     if (result.suggestions[1])
       expect(result.suggestions[1].coveredAfter).toBe(first.adds + result.suggestions[1].adds);
+  });
+
+  it('gives the same answer for views of the map that differ a little', () => {
+    const view = { south: 34.404, west: 35.803, north: 34.416, east: 35.817 };
+    const nudged = { south: 34.4041, west: 35.8032, north: 34.4159, east: 35.8169 };
+    expect(searchArea(pack, nudged)).toEqual(searchArea(pack, view));
+    // The searched area is never smaller than what was asked for, and stays inside the pack.
+    const searched = searchArea(pack, view);
+    expect(searched.south).toBeLessThanOrEqual(view.south);
+    expect(searched.north).toBeGreaterThanOrEqual(view.north);
+    expect(searched.west).toBeGreaterThanOrEqual(area.west);
+    const plan = { sites: [], radio: DEFAULT_RADIO };
+    const first = suggestGateways(pack, plan, { count: 2, area: view });
+    expect(suggestGateways(pack, plan, { count: 2, area: nudged })).toEqual(first);
+    expect(suggestGateways(pack, plan, { count: 2, area: view })).toEqual(first);
+    expect(first.area).toEqual(searched);
+  });
+
+  it('proposes node sites with a good link, spaced apart, away from buildings', () => {
+    const gateway: Site = {
+      id: 'g',
+      kind: 'gateway',
+      name: 'g',
+      lat: 34.41,
+      lon: 35.803,
+      heightM: 3,
+      mount: 'roof',
+    };
+    const placed: Site = {
+      id: 'n',
+      kind: 'node',
+      name: 'n',
+      lat: 34.41825,
+      lon: 35.81175,
+      heightM: 3,
+      mount: 'ground',
+    };
+    const plan = { radio: DEFAULT_RADIO, sites: [gateway, placed] };
+    const result = suggestNodes(pack, plan, { count: 4, spacingM: 300 });
+    expect(result.suggestions.length).toBeGreaterThan(1);
+    expect(result.reachable).toBeLessThanOrEqual(result.candidates);
+    const metres = (a: { lat: number; lon: number }, b: { lat: number; lon: number }): number =>
+      Math.hypot((a.lat - b.lat) * 110_540, (a.lon - b.lon) * 111_320 * Math.cos(0.6));
+    const all = [placed, ...result.suggestions];
+    for (const s of result.suggestions) {
+      expect(s.link.verdict).toBe('good');
+      expect(pack.buildingAt(s.lat, s.lon)).toBe(0);
+      expect(metres(s, gateway)).toBeGreaterThan(95);
+      // Each one keeps its distance from the node already placed and from the others.
+      for (const other of all) if (other !== s) expect(metres(s, other)).toBeGreaterThan(290);
+    }
+    // The same plan gives the same sites every time.
+    expect(suggestNodes(pack, plan, { count: 4, spacingM: 300 })).toEqual(result);
+    // Without a gateway there is nothing to judge a site by.
+    expect(
+      suggestNodes(pack, { radio: DEFAULT_RADIO, sites: [placed] }, { count: 3 }).suggestions,
+    ).toEqual([]);
   });
 
   it("covers the plan's own nodes when it has some, and counts what is already covered", () => {

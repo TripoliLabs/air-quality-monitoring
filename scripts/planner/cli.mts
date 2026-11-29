@@ -27,6 +27,7 @@ import {
 import {
   adviseNode,
   suggestGateways,
+  suggestNodes,
 } from "../../apps/dashboard/src/lib/planner/suggest.ts";
 import {
   loadTerrainPack,
@@ -48,6 +49,7 @@ const HELP = `Gateway planner
   link <plan> <gateway> <node>           one link in detail
   suggest-gateways <plan> [--count 3] [--area S,W,N,E] [--mast 3] [--apply]
                                          best rooftops for gateways
+  suggest-nodes <plan> [--count 5] [--spacing 500] [--area S,W,N,E] [--apply]
   suggest-node <plan> <node> [--radius 80] [--apply]
                                          a better spot or height for a node
   point <lat> <lon>                      ground and building height at a point
@@ -278,6 +280,7 @@ async function main(): Promise<void> {
       save: { type: "boolean", default: false },
       public: { type: "boolean", default: false },
       count: { type: "string" },
+      spacing: { type: "string" },
       area: { type: "string" },
       mast: { type: "string" },
       radius: { type: "string" },
@@ -519,6 +522,67 @@ async function main(): Promise<void> {
               ])) +
           (opt.apply
             ? `\n\nAdded ${result.suggestions.length} gateway(s) to the plan.`
+            : ""),
+        result,
+      );
+      return;
+    }
+
+    case "suggest-nodes": {
+      const [plan, pack] = await Promise.all([
+        loadPlan(args[0]),
+        loadPack(opt.pack),
+      ]);
+      let area:
+        | { south: number; west: number; north: number; east: number }
+        | undefined;
+      if (opt.area) {
+        const [south, west, north, east] = opt.area
+          .split(",")
+          .map((v) => number(v, "--area"));
+        area = { south, west, north, east };
+      }
+      const result = suggestNodes(pack, plan.data, {
+        count: opt.count ? number(opt.count, "--count") : 5,
+        spacingM: opt.spacing ? number(opt.spacing, "--spacing") : undefined,
+        area,
+      });
+      if (opt.apply) {
+        for (const s of result.suggestions) {
+          const id = newId(plan.data, "node");
+          plan.data.sites.push({
+            id,
+            kind: "node",
+            name: `Suggested ${id}`,
+            lat: Number(s.lat.toFixed(6)),
+            lon: Number(s.lon.toFixed(6)),
+            heightM: s.heightM,
+            mount: "ground",
+          });
+        }
+        await savePlan(plan);
+      }
+      out(
+        (plan.data.sites.some((s) => s.kind === "gateway")
+          ? `Tried ${result.candidates} street spots; ${result.reachable} have a good link. ` +
+            `Sites are at least ${result.spacingM} m from every other node.\n\n`
+          : "The plan has no gateway. Add one first.\n\n") +
+          (result.suggestions.length === 0
+            ? "No street spot qualifies."
+            : table([
+                ["#", "LAT", "LON", "GATEWAY", "DISTANCE", "PATH", "SPARE"],
+                ...result.suggestions.map((s, i) => [
+                  String(i + 1),
+                  s.lat.toFixed(5),
+                  s.lon.toFixed(5),
+                  s.link.gatewayId,
+                  `${Math.round(s.link.distanceM)} m`,
+                  s.link.sight,
+                  `${s.link.marginDb.toFixed(0)} dB`,
+                ]),
+              ])) +
+          (opt.apply
+            ? `\n\nAdded ${result.suggestions.length} node(s) to the plan.`
             : ""),
         result,
       );

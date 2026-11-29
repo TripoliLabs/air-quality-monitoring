@@ -25,9 +25,12 @@ import { analyzeLink, analyzePlan } from '../lib/planner/plan';
 import { RELIEF_DARK, RELIEF_LIGHT, reliefGradient } from '../lib/planner/relief';
 import {
   adviseNode,
+  type Area,
   type GatewaySuggestResult,
   type NodeAdvice,
+  type NodeSuggestResult,
   suggestGateways,
+  suggestNodes,
 } from '../lib/planner/suggest';
 import { loadTerrainPack, type TerrainPack } from '../lib/planner/terrain';
 import {
@@ -579,41 +582,166 @@ watch(
 );
 
 // ---- advice ----------------------------------------------------------------
-const suggestion = ref<GatewaySuggestResult | null>(null);
+/** Height of one storey, metres: the same figure the building data uses. */
+const FLOOR_M = 3.2;
+const MAST_M = 3;
+
+const suggestKind = ref<SiteKind>('gateway');
 const suggestCount = ref(2);
+const nodeSpacing = ref(500);
 const thinking = ref(false);
 const advice = ref<NodeAdvice | null>(null);
+/** The last answer, and which of its sites are already on the map. */
+const suggestion = ref<
+  | { kind: 'gateway'; result: GatewaySuggestResult; taken: number[] }
+  | { kind: 'node'; result: NodeSuggestResult; taken: number[] }
+  | null
+>(null);
+
+interface Offer {
+  /** Its place in the answer, which is also its number on the map. */
+  index: number;
+  kind: SiteKind;
+  lat: number;
+  lon: number;
+  extra: Partial<Site>;
+  title: string;
+  detail: string;
+}
+
+const offers = computed<Offer[]>(() => {
+  const held = suggestion.value;
+  if (!held) return [];
+  const open = <T,>(list: T[]): [T, number][] =>
+    list.map((item, i): [T, number] => [item, i]).filter(([, i]) => !held.taken.includes(i));
+  if (held.kind === 'gateway')
+    return open(held.result.suggestions).map(([g, index]) => ({
+      index,
+      kind: 'gateway',
+      lat: g.lat,
+      lon: g.lon,
+      extra: { mount: 'roof', heightM: g.heightM },
+      title: t('planner.suggest.ghost', { n: n(index + 1) }),
+      detail: t('planner.suggest.detail', {
+        ground: metres(g.groundM),
+        roof: metres(g.buildingM),
+        adds: n(g.adds),
+        after: n(g.coveredAfter),
+        total: n(g.targets),
+        percent: n((g.coveredAfter / g.targets) * 100, 0),
+      }),
+    }));
+  return open(held.result.suggestions).map(([node, index]) => ({
+    index,
+    kind: 'node',
+    lat: node.lat,
+    lon: node.lon,
+    extra: { mount: 'ground', heightM: node.heightM },
+    title: t('planner.suggest.nodeGhost', { n: n(index + 1) }),
+    detail: t('planner.suggest.nodeDetail', {
+      distance: distance(node.link.distanceM),
+      gateway: siteById.value.get(node.link.gatewayId)?.name ?? '',
+      sight: t(`planner.sight.${node.link.sight}`),
+      spare: db(node.link.marginDb),
+    }),
+  }));
+});
 
 const ghosts = computed<Ghost[]>(() =>
-  (suggestion.value?.suggestions ?? []).map((s, i) => ({
-    lat: s.lat,
-    lon: s.lon,
-    label: t('planner.suggest.ghost', { n: i + 1 }),
+  offers.value.map((o) => ({
+    lat: o.lat,
+    lon: o.lon,
+    label: o.title,
+    kind: o.kind,
+    mark: n(o.index + 1),
   })),
 );
+const searched = computed<Area | null>(() => suggestion.value?.result.area ?? null);
 
 function suggest(): void {
   if (!pack.value) return;
   thinking.value = true;
+  const kind = suggestKind.value;
   // Let the "working" state paint before the calculation holds the thread.
   setTimeout(() => {
     try {
-      suggestion.value = suggestGateways(pack.value as TerrainPack, data.value, {
-        count: suggestCount.value,
-        // With nodes placed, look around them; otherwise judge the part of the city in view.
-        area: nodes.value.length > 0 ? undefined : (mapRef.value?.bounds() ?? undefined),
-      });
+      const terrain = pack.value as TerrainPack;
+      suggestion.value =
+        kind === 'gateway'
+          ? {
+              kind,
+              taken: [],
+              result: suggestGateways(terrain, data.value, {
+                count: suggestCount.value,
+                // With nodes placed, look around them; otherwise judge the part of the city in view.
+                area: nodes.value.length > 0 ? undefined : (mapRef.value?.bounds() ?? undefined),
+              }),
+            }
+          : {
+              kind,
+              taken: [],
+              result: suggestNodes(terrain, data.value, {
+                count: suggestCount.value,
+                spacingM: nodeSpacing.value,
+              }),
+            };
     } finally {
       thinking.value = false;
     }
   }, 30);
 }
 
-function takeSuggestion(index: number): void {
-  const s = suggestion.value?.suggestions[index];
-  if (!s || !editable.value) return;
-  selectedId.value = addSite('gateway', s.lat, s.lon, { mount: 'roof', heightM: s.heightM });
+/** Puts one suggested site on the map. The other suggestions stay. */
+function takeOffer(index: number): void {
+  const offer = offers.value.find((o) => o.index === index);
+  if (!offer || !suggestion.value || !editable.value) return;
+  selectedId.value = addSite(offer.kind, offer.lat, offer.lon, offer.extra);
+  suggestion.value.taken.push(index);
+  if (offers.value.length === 0) suggestion.value = null;
+}
+
+function takeAllOffers(): void {
+  if (!editable.value) return;
+  for (const offer of offers.value) addSite(offer.kind, offer.lat, offer.lon, offer.extra);
   suggestion.value = null;
+}
+
+/** A marker on the map names its suggestion by its place among those still open. */
+function takeGhost(position: number): void {
+  const offer = offers.value[position];
+  if (offer) takeOffer(offer.index);
+}
+
+// ---- where on the building --------------------------------------------------
+const buildingHere = computed(() =>
+  pack.value && selected.value ? pack.value.buildingAt(selected.value.lat, selected.value.lon) : 0,
+);
+const floorsHere = computed(() =>
+  Array.from({ length: Math.min(30, Math.floor(buildingHere.value / FLOOR_M)) }, (_, i) => i + 1),
+);
+const aboveStreet = computed(() =>
+  selected.value
+    ? selected.value.heightM + (selected.value.mount === 'roof' ? buildingHere.value : 0)
+    : 0,
+);
+const placeChoice = computed(() => {
+  const site = selected.value;
+  if (!site) return 'custom';
+  if (site.mount === 'roof') return site.heightM === MAST_M ? 'roof' : 'custom';
+  if (site.heightM === MAST_M) return 'street';
+  const floor = floorsHere.value.find((k) => Math.abs(k * FLOOR_M - site.heightM) < 0.05);
+  return floor ? `floor-${floor}` : 'custom';
+});
+function setPlace(choice: string): void {
+  const site = selected.value;
+  if (!site || !editable.value) return;
+  if (choice === 'roof') Object.assign(site, { mount: 'roof', heightM: MAST_M });
+  else if (choice === 'street') Object.assign(site, { mount: 'ground', heightM: MAST_M });
+  else if (choice.startsWith('floor-'))
+    Object.assign(site, {
+      mount: 'ground',
+      heightM: Number((Number(choice.slice(6)) * FLOOR_M).toFixed(1)),
+    });
 }
 
 function adviseSelected(): void {
@@ -1063,18 +1191,44 @@ onBeforeUnmount(() => {
         <!-- suggestions -->
         <section v-if="pack" class="planner-block">
           <h2 class="planner-heading">{{ t('planner.suggest.title') }}</h2>
-          <p class="text-sm text-ink-2">
-            {{ t(nodes.length > 0 ? 'planner.suggest.forNodes' : 'planner.suggest.forStreets') }}
+          <div class="planner-seg" role="group" :aria-label="t('planner.suggest.title')">
+            <button
+              v-for="kind in ['gateway', 'node'] as const"
+              :key="kind"
+              type="button"
+              class="planner-chip flex-1 justify-center"
+              :aria-pressed="suggestKind === kind"
+              @click="suggestKind = kind"
+            >
+              {{ t(`planner.suggest.kind.${kind}`) }}
+            </button>
+          </div>
+          <p class="mt-3 text-sm text-ink-2">
+            {{
+              suggestKind === 'node'
+                ? t(gateways.length ? 'planner.suggest.nodeIntro' : 'planner.suggest.needGateway')
+                : t(nodes.length > 0 ? 'planner.suggest.forNodes' : 'planner.suggest.forStreets')
+            }}
           </p>
-          <div class="mt-3 flex items-center gap-2">
-            <label class="text-sm" for="planner-count">{{ t('planner.suggest.count') }}</label>
-            <select id="planner-count" v-model.number="suggestCount" class="field w-20">
-              <option v-for="c in [1, 2, 3, 4, 5]" :key="c" :value="c">{{ n(c) }}</option>
-            </select>
+          <div class="mt-3 flex flex-wrap items-end gap-2">
+            <label class="text-sm">
+              {{ t('planner.suggest.count') }}
+              <select v-model.number="suggestCount" class="field mt-1 block w-20">
+                <option v-for="c in [1, 2, 3, 4, 5, 8, 10]" :key="c" :value="c">{{ n(c) }}</option>
+              </select>
+            </label>
+            <label v-if="suggestKind === 'node'" class="text-sm">
+              {{ t('planner.suggest.spacing') }}
+              <select v-model.number="nodeSpacing" class="field mt-1 block w-28">
+                <option v-for="m in [300, 500, 750, 1000]" :key="m" :value="m">
+                  {{ distance(m) }}
+                </option>
+              </select>
+            </label>
             <button
               type="button"
               class="btn btn-quiet min-h-10 flex-1"
-              :disabled="thinking"
+              :disabled="thinking || (suggestKind === 'node' && gateways.length === 0)"
               @click="suggest"
             >
               {{ thinking ? t('planner.suggest.working') : t('planner.suggest.run') }}
@@ -1082,56 +1236,77 @@ onBeforeUnmount(() => {
           </div>
           <div v-if="suggestion" class="mt-3 text-sm" aria-live="polite">
             <p class="text-ink-2">
+              <template v-if="suggestion.kind === 'gateway'">
+                {{
+                  t(
+                    suggestion.result.basis === 'nodes'
+                      ? 'planner.suggest.judgedNodes'
+                      : 'planner.suggest.judgedStreets',
+                    {
+                      roofs: n(suggestion.result.candidates),
+                      targets: n(suggestion.result.targets),
+                      before: n(suggestion.result.coveredBefore),
+                    },
+                  )
+                }}
+              </template>
+              <template v-else>
+                {{
+                  t('planner.suggest.judgedSpots', {
+                    tried: n(suggestion.result.candidates),
+                    reachable: n(suggestion.result.reachable),
+                  })
+                }}
+              </template>
+              {{ t('planner.suggest.searched') }}
+            </p>
+            <p v-if="suggestion.result.suggestions.length === 0" class="mt-2">
               {{
                 t(
-                  suggestion.basis === 'nodes'
-                    ? 'planner.suggest.judgedNodes'
-                    : 'planner.suggest.judgedStreets',
-                  {
-                    roofs: n(suggestion.candidates),
-                    targets: n(suggestion.targets),
-                    before: n(suggestion.coveredBefore),
-                  },
+                  suggestion.kind === 'gateway'
+                    ? 'planner.suggest.none'
+                    : 'planner.suggest.noSpots',
                 )
               }}
             </p>
-            <p v-if="suggestion.suggestions.length === 0" class="mt-2">
-              {{ t('planner.suggest.none') }}
-            </p>
             <ol class="mt-2 grid gap-2">
-              <li
-                v-for="(s, i) in suggestion.suggestions"
-                :key="i"
-                class="rounded-control border p-3"
-              >
-                <p class="font-medium">
-                  {{ t('planner.suggest.ghost', { n: n(i + 1) }) }}
-                </p>
-                <p class="text-ink-2">
-                  {{
-                    t('planner.suggest.detail', {
-                      ground: metres(s.groundM),
-                      roof: metres(s.buildingM),
-                      adds: n(s.adds),
-                      after: n(s.coveredAfter),
-                      total: n(s.targets),
-                      percent: n((s.coveredAfter / s.targets) * 100, 0),
-                    })
-                  }}
-                </p>
-                <div class="mt-2 flex gap-2">
-                  <button type="button" class="link" @click="mapRef?.flyTo(s.lat, s.lon)">
+              <li v-for="offer in offers" :key="offer.index" class="rounded-control border p-3">
+                <p class="font-medium">{{ offer.title }}</p>
+                <p class="text-ink-2">{{ offer.detail }}</p>
+                <div class="mt-2 flex gap-4">
+                  <button type="button" class="link" @click="mapRef?.flyTo(offer.lat, offer.lon)">
                     {{ t('planner.suggest.show') }}
                   </button>
-                  <button v-if="editable" type="button" class="link" @click="takeSuggestion(i)">
-                    {{ t('planner.suggest.take') }}
+                  <button
+                    v-if="editable"
+                    type="button"
+                    class="link"
+                    @click="takeOffer(offer.index)"
+                  >
+                    {{
+                      t(
+                        offer.kind === 'gateway'
+                          ? 'planner.suggest.take'
+                          : 'planner.suggest.takeNode',
+                      )
+                    }}
                   </button>
                 </div>
               </li>
             </ol>
-            <button type="button" class="link mt-2" @click="suggestion = null">
-              {{ t('planner.suggest.clear') }}
-            </button>
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+              <button
+                v-if="editable && offers.length > 1"
+                type="button"
+                class="btn btn-quiet min-h-10 px-3"
+                @click="takeAllOffers"
+              >
+                {{ t('planner.suggest.addAll', { count: n(offers.length) }) }}
+              </button>
+              <button type="button" class="link" @click="suggestion = null">
+                {{ t('planner.suggest.clear') }}
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1207,11 +1382,13 @@ onBeforeUnmount(() => {
               :show-buildings="showBuildings"
               :show-relief="showRelief"
               :labels="{ gateway: t('planner.site.gateway'), node: t('planner.site.node') }"
+              :height-label="(m: number) => metres(m)"
+              :searched="searched"
               @place="place"
               @move="moveSite"
               @select="select"
               @hover="hover = $event"
-              @ghost="takeSuggestion"
+              @ghost="takeGhost"
             >
               <template #failed>{{ t('planner.mapFailed') }}</template>
             </PlannerMap>
@@ -1401,6 +1578,32 @@ onBeforeUnmount(() => {
                   </select>
                 </label>
               </div>
+              <label v-if="buildingHere > 0" class="block text-sm">
+                {{ t('planner.site.place') }}
+                <select
+                  class="field mt-1 w-full"
+                  :value="placeChoice"
+                  @change="setPlace(($event.target as HTMLSelectElement).value)"
+                >
+                  <option v-if="placeChoice === 'custom'" value="custom" disabled>
+                    {{ t('planner.site.placeCustom') }}
+                  </option>
+                  <option value="street">
+                    {{ t('planner.site.placeStreet', { height: metres(MAST_M) }) }}
+                  </option>
+                  <option v-for="k in floorsHere" :key="k" :value="`floor-${k}`">
+                    {{ t('planner.site.placeFloor', { n: n(k), height: metres(k * FLOOR_M, 1) }) }}
+                  </option>
+                  <option value="roof">
+                    {{
+                      t('planner.site.placeRoof', {
+                        mast: metres(MAST_M),
+                        height: metres(buildingHere + MAST_M),
+                      })
+                    }}
+                  </option>
+                </select>
+              </label>
               <label class="block text-sm">
                 {{ t('planner.site.note') }}
                 <textarea
@@ -1411,7 +1614,10 @@ onBeforeUnmount(() => {
                 />
               </label>
             </fieldset>
-            <p v-if="pack" class="mt-3 text-sm text-ink-2">
+            <p v-if="pack" class="mt-3 text-sm font-medium">
+              {{ t('planner.site.above', { height: metres(aboveStreet, 1) }) }}
+            </p>
+            <p v-if="pack" class="mt-1 text-sm text-ink-2">
               {{
                 t('planner.site.standing', {
                   ground: metres(pack.groundAt(selected.lat, selected.lon)),
@@ -1787,6 +1993,9 @@ input.planner-name:focus {
 }
 .planner-chip[aria-pressed='true'] {
   @apply bg-brand text-on-brand;
+}
+.planner-seg {
+  @apply flex gap-1 rounded-control border p-1;
 }
 .planner-glyph {
   @apply inline-block size-3 shrink-0 rounded-full border-2 border-current;

@@ -4,7 +4,12 @@
  * Gateways: try the highest rooftops as sites and pick, one at a time, the
  * site that reaches the most places not reached yet.
  * Nodes: look around a node that has a poor link for a spot nearby, or a
- * mounting height, that has a good one.
+ * mounting height, that has a good one. Or propose new node sites: street
+ * points with a good link, spread out from the gateways at a set spacing.
+ *
+ * The same plan and the same area always give the same answer. Areas are
+ * lined up on a fixed grid first, so a slightly different view of the map
+ * does not shift every candidate.
  *
  * The advice is only as good as the terrain data and the radio model. It
  * narrows down where to go and test; it does not replace the test.
@@ -70,6 +75,8 @@ export interface GatewaySuggestResult {
   /** Targets the plan's existing gateways already reach. */
   coveredBefore: number;
   candidates: number;
+  /** The area that was searched, after lining it up on the grid. */
+  area: Area;
   suggestions: GatewaySuggestion[];
 }
 
@@ -83,6 +90,27 @@ const boxOf = (pack: TerrainPack, area?: Area): Area => {
     east: Math.min(b.east, area.east),
   };
 };
+
+/** Areas are widened to whole squares of this size, counted from fixed lines, metres. */
+const AREA_GRID_M = 600;
+
+/**
+ * The area inside the terrain, widened outwards to a fixed grid. Two views of
+ * the map that differ by less than a grid square search exactly the same area.
+ */
+export function searchArea(pack: TerrainPack, area?: Area): Area {
+  const b = pack.header.bbox;
+  if (!area) return b;
+  const per = metresPerDegree((b.south + b.north) / 2);
+  const dLat = AREA_GRID_M / per.lat;
+  const dLon = AREA_GRID_M / per.lon;
+  return boxOf(pack, {
+    south: Math.floor(area.south / dLat) * dLat,
+    north: Math.ceil(area.north / dLat) * dLat,
+    west: Math.floor(area.west / dLon) * dLon,
+    east: Math.ceil(area.east / dLon) * dLon,
+  });
+}
 
 /** The highest rooftop in each square of the area, highest first. */
 export function rooftopCandidates(
@@ -167,7 +195,10 @@ export function suggestGateways(
   const nodes = plan.sites.filter((s) => s.kind === 'node');
   const basis = nodes.length > 0 ? 'nodes' : 'streets';
   // With nodes, look for sites around them; otherwise over the area asked for.
-  const area = boxOf(pack, options.area ?? (basis === 'nodes' ? around(nodes, 2500) : undefined));
+  const area = searchArea(
+    pack,
+    options.area ?? (basis === 'nodes' ? around(nodes, 2500) : undefined),
+  );
   const targets =
     basis === 'nodes'
       ? nodes.map((n) => ({ lat: n.lat, lon: n.lon, heightM: n.heightM, mount: n.mount }))
@@ -253,8 +284,117 @@ export function suggestGateways(
     targets: targets.length,
     coveredBefore,
     candidates: candidates.length,
+    area,
     suggestions,
   };
+}
+
+/** Node sites closer to a gateway than this are not proposed, metres. */
+const NEAR_GATEWAY_M = 100;
+
+export interface NodeSuggestOptions {
+  /** How many node sites to propose. */
+  count: number;
+  /** Where to look. Default: 2.5 km around the plan's gateways. */
+  area?: Area;
+  /** Least distance between nodes, new and existing, metres. */
+  spacingM?: number;
+  /** Mounting height of the imagined node above the street, metres. */
+  heightM?: number;
+  /** One street point tried per square of this size, metres. */
+  candidateSpacingM?: number;
+}
+
+export interface NodeSuggestion {
+  lat: number;
+  lon: number;
+  mount: 'ground';
+  heightM: number;
+  /** Its best link to the plan's gateways. Always a good one. */
+  link: LinkResult;
+  /** Distance to the nearest other node, new or existing; null if it is the only one. */
+  nearestNodeM: number | null;
+}
+
+export interface NodeSuggestResult {
+  /** Street points tried, and how many of them have a good link. */
+  candidates: number;
+  reachable: number;
+  spacingM: number;
+  area: Area;
+  suggestions: NodeSuggestion[];
+}
+
+/**
+ * New node sites: street points with a good link to a gateway, at least
+ * `spacingM` from every other node, picked outwards from the gateways.
+ *
+ * This spreads nodes evenly over what the gateways reach. It knows nothing of
+ * traffic, industry or where people live; which streets matter is for people
+ * to decide.
+ */
+export function suggestNodes(
+  pack: TerrainPack,
+  plan: PlanData,
+  options: NodeSuggestOptions,
+): NodeSuggestResult {
+  const spacingM = options.spacingM ?? 500;
+  const heightM = options.heightM ?? 3;
+  const gateways = plan.sites.filter((s) => s.kind === 'gateway');
+  const area = searchArea(
+    pack,
+    options.area ?? (gateways.length ? around(gateways, 2500) : undefined),
+  );
+  if (gateways.length === 0)
+    return { candidates: 0, reachable: 0, spacingM, area, suggestions: [] };
+
+  const per = metresPerDegree((area.south + area.north) / 2);
+  const apart = (a: Point, b: Point): number =>
+    Math.hypot((a.lat - b.lat) * per.lat, (a.lon - b.lon) * per.lon);
+  const points = streetTargets(pack, area, options.candidateSpacingM ?? 50);
+  const good: { point: Point; link: LinkResult; fromGateway: number }[] = [];
+  for (const point of points) {
+    const site = {
+      id: 'candidate',
+      kind: 'node',
+      name: '',
+      ...point,
+      heightM,
+      mount: 'ground',
+    } as Site;
+    const link = bestLink(pack, gateways, site, plan.radio);
+    if (link?.verdict !== 'good') continue;
+    const fromGateway = Math.min(...gateways.map((g) => apart(g, point)));
+    // A node at the foot of the gateway says little about the link.
+    if (fromGateway >= NEAR_GATEWAY_M) good.push({ point, link, fromGateway });
+  }
+  // Nearest to a gateway first; between equals, the stronger link, then a fixed order.
+  good.sort(
+    (a, b) =>
+      a.fromGateway - b.fromGateway ||
+      b.link.marginDb - a.link.marginDb ||
+      a.point.lat - b.point.lat ||
+      a.point.lon - b.point.lon,
+  );
+
+  const placed: Point[] = plan.sites.filter((s) => s.kind === 'node');
+  const suggestions: NodeSuggestion[] = [];
+  for (const candidate of good) {
+    if (suggestions.length >= options.count) break;
+    const nearest = placed.length
+      ? Math.min(...placed.map((p) => apart(p, candidate.point)))
+      : null;
+    if (nearest !== null && nearest < spacingM) continue;
+    suggestions.push({
+      ...candidate.point,
+      mount: 'ground',
+      heightM,
+      link: candidate.link,
+      nearestNodeM: nearest,
+    });
+    placed.push(candidate.point);
+  }
+  return { candidates: points.length, reachable: good.length, spacingM, area, suggestions };
 }
 
 export interface NodeAdvice {
