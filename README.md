@@ -105,7 +105,7 @@ Lebanon faces severe air quality challenges from:
          │ Internet (UDP/MQTT)
          │
 ┌────────▼────────────────────────────────────────┐
-│  Cloud Server (Hetzner VM)                      │
+│  Cloud Server (one netcup VPS)                  │
 │  ┌──────────────────────────────────────────┐  │
 │  │  ChirpStack (LoRaWAN Network Server)     │  │
 │  │  Decrypts, deduplicates, validates data  │  │
@@ -155,7 +155,7 @@ Lebanon faces severe air quality challenges from:
 | **Build Tool** | Vite | 8+ | Fast HMR, optimized builds |
 | **Maps** | MapLibre GL JS | 6+ | Open source, no API keys, WebGL-accelerated |
 | **Logs** | Structured JSON to stdout | - | Read with `docker compose logs`; no monitoring stack to run |
-| **Hosting** | Hetzner Cloud (self-hosted VMs) | - | ~$15–25/mo per box; staging (simulator) + prod (real hardware) |
+| **Hosting** | netcup VPS 1000 (one self-hosted server) | - | One server, no staging; deploys swap the API without downtime |
 
 ---
 
@@ -177,8 +177,8 @@ atrigrid/
 │   └── telemetry-codec/  # @aq/telemetry-codec — LoRa payload codec
 ├── firmware/             # ESP32 sensor firmware (C++, PlatformIO)
 ├── edge/chirpstack/      # ChirpStack (LoRaWAN) configuration
-├── infra/                # OpenTofu (Hetzner)
-├── deploy/               # on-prem provisioning
+├── infra/                # server bootstrap and firewall scripts (netcup)
+├── deploy/               # production compose, Caddy, deploy and backup scripts
 ├── database/ · mqtt/     # local Postgres init · Mosquitto config
 ├── hardware/ · docs/     # BOMs / documentation
 ├── turbo.json · pnpm-workspace.yaml · tsconfig.base.json · biome.json
@@ -323,9 +323,8 @@ will be added under `docs/` as the platform matures.
 | Item | Cost |
 |------|------|
 | Dragino DLOS8N (8-ch SX1302, EU868, EC25-E 4G) | ~$200 |
-| Hetzner hosting (per box) | ~$15-25/month |
+| netcup VPS 1000 (one server) | see netcup's price list |
 | Domain name | $12/year |
-| **Total monthly** | **~$16-26** |
 
 ### Deployment Examples
 
@@ -333,7 +332,7 @@ will be added under `docs/` as the platform matures.
 - **Neighborhood (50 sensors + 2 gateways):** ~$3,100-3,600 one-time + $30/month
 - **City-scale (200 sensors + 5 gateways):** ~$12,000-14,000 one-time + $30/month
 
-**Note:** Hetzner is the sustainable baseline (~$15-25/box). Cloud nonprofit credits (AWS/Azure/DO) are bonus runway, not the plan.
+**Note:** one self-hosted netcup server is the baseline. Cloud nonprofit credits (AWS/Azure/DO) are bonus runway, not the plan.
 
 ---
 
@@ -505,6 +504,7 @@ We chose AGPL to ensure this project **remains open source forever**. We built t
 - [Remote node configuration](docs/remote-node-configuration.md) — sending a config command to a node, and what its status means
 - [Infrastructure](infra/README.md) · [Deployment](deploy/README.md) — provisioning + runtime composition
 - [Production Deployment & Runbooks](docs/production-deployment.md) — netcup, no-downtime deploys, secrets, backups
+- [Field deployment](docs/field-deployment.md) — where nodes and the gateway go, mounting, radio rules, open assumptions
 - [Gateway planner](docs/planner.md) — the map tool for placing gateways and nodes: access keys, how it is worked out, its data, the command line
 - [Hardware BOM](hardware/bom/) — bill of materials
 

@@ -32,6 +32,8 @@ To connect a real DLOS8N to a deployed ChirpStack:
 
 > Production note: Semtech UDP is unauthenticated/unencrypted — prefer **Basic Station over TLS** (or a VPN) for the gateway↔server link across the public internet.
 
+Where to mount the gateway and its antenna: [`docs/field-deployment.md`](../../docs/field-deployment.md).
+
 ## Documentation
 
 - [ChirpStack Docs](https://www.chirpstack.io/docs/)
