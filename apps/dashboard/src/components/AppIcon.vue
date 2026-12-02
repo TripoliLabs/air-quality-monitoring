@@ -30,7 +30,11 @@ export type IconName =
   | 'trash'
   | 'save'
   | 'more'
-  | 'cursor';
+  | 'cursor'
+  | 'home'
+  | 'air'
+  | 'water'
+  | 'power';
 
 const props = defineProps<{
   name: IconName;
@@ -66,6 +70,10 @@ const PATHS: Record<IconName, string> = {
   save: 'M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4ZM8 4v5h7V4M8 20v-6h8v6',
   more: 'M5 12h.01M12 12h.01M19 12h.01',
   cursor: 'M5 3l6 16 2.2-6.8L20 10 5 3Z',
+  home: 'M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1v-8.5Z',
+  air: 'M3 8h10.5a2.5 2.5 0 1 0-2.5-2.5M3 12h15.5a2.5 2.5 0 1 1-2.5 2.5M3 16h8',
+  water: 'M12 3.5s6 6.6 6 10.5a6 6 0 0 1-12 0c0-3.9 6-10.5 6-10.5Z',
+  power: 'M13 3 5 13.5h6L10 21l8-10.5h-6L13 3Z',
 };
 
 const path = computed(() => PATHS[props.name]);

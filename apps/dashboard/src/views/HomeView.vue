@@ -152,7 +152,8 @@ const stats = computed(() => [
         </ol>
       </section>
 
-      <section aria-labelledby="built-title" class="border-t py-12 sm:py-16">
+      <!-- The last section: the footer's own margin is the space below it. -->
+      <section aria-labelledby="built-title" class="border-t pt-12 sm:pt-16">
         <div class="grid grid-cols-1 gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
           <div>
             <h2 id="built-title" class="text-title">{{ t('about.builtTitle') }}</h2>
