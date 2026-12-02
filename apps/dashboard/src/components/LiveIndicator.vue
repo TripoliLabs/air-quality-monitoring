@@ -13,15 +13,19 @@ defineProps<{ showUpdated?: boolean }>();
 
 const { t, ago } = useLocale();
 const store = useAirStore();
-const { connection, city } = storeToRefs(store);
+const { connection, city, source } = storeToRefs(store);
+/** Sample data is never called live. */
+const demo = computed(() => source.value === 'mock');
 
 const clock = ref(Date.now());
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => (timer = setInterval(() => (clock.value = Date.now()), 1000)));
 onBeforeUnmount(() => clearInterval(timer));
 
-const live = computed(() => connection.value === 'live');
-const hint = computed(() => t(`connection.${connection.value}Hint`));
+const live = computed(() => !demo.value && connection.value === 'live');
+const hint = computed(() =>
+  demo.value ? t('demo.hint') : t(`connection.${connection.value}Hint`),
+);
 const updated = computed(() =>
   city.value.updatedAt
     ? t('connection.updated', { ago: ago(city.value.updatedAt, clock.value) })
@@ -43,7 +47,7 @@ const updated = computed(() =>
           :class="live ? 'bg-[#2FA35B]' : 'border-2 border-ink-3'"
         />
       </span>
-      {{ t(`connection.${connection}`) }}
+      {{ demo ? t('demo.label') : t(`connection.${connection}`) }}
     </span>
     <span v-if="showUpdated && updated" class="text-ink-2">{{ updated }}</span>
   </div>

@@ -2,7 +2,7 @@
 /// <reference types="vite-plugin-pwa/client" />
 
 interface ImportMetaEnv {
-  /** `mock` or `api`. Development only; a production build always uses the API. */
+  /** `mock` or `api`. Development only; a production build uses the API unless `?demo`. */
   readonly VITE_DATA_SOURCE?: string;
   /** REST base URL. Defaults to same-origin `/api`. */
   readonly VITE_API_URL?: string;

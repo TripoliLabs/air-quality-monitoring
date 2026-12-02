@@ -10,6 +10,8 @@ import OfflineNotice from './components/OfflineNotice.vue';
 import StateBlock from './components/StateBlock.vue';
 import UpdateToast from './components/UpdateToast.vue';
 import { useLocale } from './composables/useLocale';
+import { config } from './lib/config';
+import { setDemo } from './lib/demo';
 import { applyTitle } from './router';
 import { useAirStore } from './stores/air';
 
@@ -35,9 +37,26 @@ onMounted(() => void store.start());
   </a>
 
   <div class="flex min-h-dvh flex-col">
-    <!-- Only ever rendered by a development build using the local mock. -->
+    <!-- The demo a visitor asked for: always labelled, never dismissable. -->
+    <div
+      v-if="config.demo"
+      class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-ink px-4 py-2 text-center text-sm text-bg"
+      role="status"
+    >
+      <span :title="t('demo.hint')">
+        <strong class="font-semibold">{{ t('demo.banner') }}</strong>
+      </span>
+      <button
+        type="button"
+        class="rounded-control px-2 py-0.5 font-medium underline underline-offset-2 hover:no-underline"
+        @click="setDemo(false)"
+      >
+        {{ t('demo.leave') }}
+      </button>
+    </div>
+    <!-- A development build on the local mock. -->
     <p
-      v-if="store.source === 'mock'"
+      v-else-if="store.source === 'mock'"
       class="bg-ink px-4 py-1.5 text-center text-xs text-bg"
       :title="t('connection.demoHint')"
     >
