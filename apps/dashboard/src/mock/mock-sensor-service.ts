@@ -11,9 +11,9 @@ function toSensor(mock: MockSensor): Sensor {
 }
 
 /**
- * In-browser data source for local development: no backend needed. Sensors
- * report a few at a time, the way uplinks trickle in on the real network.
- * Loaded only in development (see services/index.ts).
+ * In-browser data source for local development and the demo mode: no backend
+ * needed. Sensors report a few at a time, the way uplinks trickle in on the
+ * real network. Loaded on demand (see services/index.ts).
  */
 export class MockSensorService implements SensorService {
   readonly kind = 'mock' as const;

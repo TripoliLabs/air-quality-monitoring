@@ -8,11 +8,14 @@ import LiveIndicator from '../components/LiveIndicator.vue';
 import SkyPanel from '../components/SkyPanel.vue';
 import { useAqi } from '../composables/useAqi';
 import { useLocale } from '../composables/useLocale';
+import { setDemo } from '../lib/demo';
 import { useAirStore } from '../stores/air';
 
 const { t, n } = useLocale();
 const aqi = useAqi();
-const { city, neighborhoods, ready } = storeToRefs(useAirStore());
+const { city, neighborhoods, ready, source } = storeToRefs(useAirStore());
+/** Nothing real to show yet: offer the demo instead of an empty card. */
+const offerDemo = computed(() => ready.value && source.value === 'api' && city.value.aqi === null);
 
 const air = computed(() => aqi.category(city.value.aqi));
 
@@ -59,6 +62,14 @@ const stats = computed(() => [
             <a href="#how" class="btn btn-quiet min-h-12 bg-surface/60 px-6 text-base">{{
               t('home.learn')
             }}</a>
+            <button
+              v-if="offerDemo"
+              type="button"
+              class="btn btn-quiet min-h-12 bg-surface/60 px-6 text-base"
+              @click="setDemo(true)"
+            >
+              {{ t('demo.try') }}
+            </button>
           </div>
         </div>
 

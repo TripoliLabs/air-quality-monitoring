@@ -12,6 +12,7 @@ import StateBlock from '../components/StateBlock.vue';
 import { useAqi } from '../composables/useAqi';
 import { useLocale } from '../composables/useLocale';
 import { formatClock } from '../lib/format';
+import { setDemo } from '../lib/demo';
 import { useAirStore } from '../stores/air';
 
 // The map library is the heaviest thing on the page; the verdict paints first.
@@ -20,7 +21,9 @@ const SensorMap = defineAsyncComponent(() => import('../components/SensorMap.vue
 const { t, n, locale, metricValue, metricUnit, placeName } = useLocale();
 const aqi = useAqi();
 const store = useAirStore();
-const { city, rows, neighborhoods, cityTrend, ready, lastLive } = storeToRefs(store);
+const { city, rows, neighborhoods, cityTrend, ready, lastLive, source } = storeToRefs(store);
+/** Nothing real to show yet: offer the demo instead of an empty page. */
+const offerDemo = computed(() => ready.value && source.value === 'api' && city.value.aqi === null);
 
 onMounted(() => void store.loadCitySeries(1));
 
@@ -72,6 +75,14 @@ const trendRange = computed(() => {
           <p v-if="city.aqi !== null" class="mt-4 text-sm text-ink-2">
             {{ t('live.basis', { count: n(city.online) }, city.online) }}
           </p>
+          <button
+            v-if="offerDemo && rows.length > 0"
+            type="button"
+            class="btn btn-primary mt-5"
+            @click="setDemo(true)"
+          >
+            {{ t('demo.try') }}
+          </button>
         </div>
 
         <div class="flex flex-col justify-end gap-5">
@@ -124,7 +135,11 @@ const trendRange = computed(() => {
       icon="network"
       :title="t('live.noSensorsTitle')"
       :body="t('live.noSensorsBody')"
-    />
+    >
+      <button v-if="offerDemo" type="button" class="btn btn-primary" @click="setDemo(true)">
+        {{ t('demo.try') }}
+      </button>
+    </StateBlock>
 
     <template v-else>
       <div class="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)] lg:gap-7">

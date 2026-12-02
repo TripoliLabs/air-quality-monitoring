@@ -10,7 +10,7 @@ This file provides guidance to AI coding agents when working with code in this r
 
 **Organization:** TripoliLabs
 **License:** AGPL-3.0 (keeps project open source forever, prevents closed-source SaaS exploitation)
-**Status:** Monorepo restructure complete. The dashboard is built (live API in production builds; an in-browser mock for local dev only); api/ingestion and shared packages are fresh, compiling scaffolds wired together (codec → contracts → domain → db). Next: real schema/migrations, then feature work.
+**Status:** Monorepo restructure complete. The dashboard is built (live API in production builds, plus a labelled `?demo` mode on sample data; an in-browser mock by default for local dev); api/ingestion and shared packages are fresh, compiling scaffolds wired together (codec → contracts → domain → db). Next: real schema/migrations, then feature work.
 
 > **Canonical architecture & decisions:** see [`docs/architecture.md`](docs/architecture.md)
 > for the monorepo layout and the adopted ADRs (two-DB topology, Drizzle, Zod
@@ -215,7 +215,8 @@ device-profile, gateway, the 6 fixture devices + root AppKeys) over its gRPC/RES
 API, performs a real **OTAA join** per device, then streams data. Root AppKeys
 are stored in a **Docker volume (`lorawan_keys`), never the repo**. The dashboard
 reads the backend through `apps/dashboard/src/services` (HTTP + WS). A production
-build always uses the live API and does not bundle the mock. Locally the
+build uses the live API; visitors can opt into a labelled demo on sample data
+with `?demo` (the mock loads as a separate chunk only then). Locally the
 in-browser mock is the default, both for `pnpm dev` and for the compose
 dashboard; set `VITE_DATA_SOURCE=api` to show the live pipeline instead (see
 [`apps/dashboard/README.md`](apps/dashboard/README.md)).

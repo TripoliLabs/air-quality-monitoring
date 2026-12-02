@@ -22,11 +22,20 @@ pnpm --filter @aq/dashboard build    # type-check and production build
 | `pnpm dev` with `VITE_DATA_SOURCE=api`               | The live API through the dev proxy (`/api`, `/socket.io`). |
 | `docker compose up`                                  | In-browser mock, like `pnpm dev`.                          |
 | `VITE_DATA_SOURCE=api docker compose up`             | The live API from the same compose stack.                  |
-| Any production build                                 | The live API, always.                                      |
+| Any production build                                 | The live API, unless the visitor asks for the demo.        |
+| Any build, opened with `?demo`                       | Demo: the in-browser mock, with a banner saying so.        |
 
-A production build cannot show simulated data: the mock is loaded behind
-`import.meta.env.DEV`, so the build drops it from the bundle
-(`src/services/index.ts`, checked by `test/config.test.ts`).
+**Demo mode** lets visitors see what the dashboard looks like before the
+network reports. It is only ever on when asked for: open any page with `?demo`
+(for example `/air?demo`), use the "Demo with sample data" link in the footer,
+or press "See a demo with sample data", which appears when the API answers but
+no sensor is reporting. It lasts for the browser tab, and `?demo=0` or "Show
+real data" in the banner turns it off. While it is on, a banner that cannot be
+dismissed says the numbers are sample data, and the live indicator reads "Demo"
+instead of "Live". Build settings cannot make the mock the default in
+production (`src/lib/config.ts`, `src/lib/demo.ts`, checked by
+`test/config.test.ts`). The mock is a separate 5 kB chunk, downloaded only for
+the demo.
 
 By default a production build calls the API on its own origin: `/api/*` for REST
 and `/socket.io` for live readings. `nginx.conf` proxies both to the `api`

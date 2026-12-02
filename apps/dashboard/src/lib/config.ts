@@ -1,16 +1,20 @@
 /**
- * Where the dashboard gets its data, decided once from the build environment.
+ * Where the dashboard gets its data, decided once per page load.
  *
- * - A production build always talks to the live API. The mock is not selectable
- *   there and is not even in the bundle (see services/index.ts).
+ * - A production build talks to the live API. The only way to see sample data
+ *   there is the demo mode a visitor asks for (`?demo`, see lib/demo.ts), which
+ *   is always labelled as such. Build settings cannot make the mock the default.
  * - In development the mock is the default, so `pnpm dev` works with nothing
  *   else running; set VITE_API_URL (or VITE_DATA_SOURCE=api) to use a backend.
  */
 
 import type { DataSourceKind } from '../types';
+import { demoFromBrowser } from './demo';
 
 export interface AppConfig {
   source: DataSourceKind;
+  /** The visitor asked for the demo: sample data, shown with a banner. */
+  demo: boolean;
   /** REST base, absolute (`http://localhost:3000`) or same-origin (`/api`). */
   apiBase: string;
   /** Socket.IO server; undefined means the page's own origin. */
@@ -41,13 +45,14 @@ function socketUrlFor(apiBase: string, explicit: string | undefined): string | u
   return /^https?:\/\//.test(apiBase) ? new URL(apiBase).origin : undefined;
 }
 
-export function resolveConfig(env: ConfigEnv): AppConfig {
+export function resolveConfig(env: ConfigEnv, demo = false): AppConfig {
   const apiBase = (env.VITE_API_URL || DEFAULT_API_BASE).replace(/\/$/, '');
   const wantsMock =
     env.VITE_DATA_SOURCE === 'mock' || (env.VITE_DATA_SOURCE !== 'api' && !env.VITE_API_URL);
 
   return {
-    source: env.DEV && wantsMock ? 'mock' : 'api',
+    source: demo || (env.DEV && wantsMock) ? 'mock' : 'api',
+    demo,
     apiBase,
     socketUrl: socketUrlFor(apiBase, env.VITE_WS_URL),
     mapStyle: {
@@ -57,4 +62,4 @@ export function resolveConfig(env: ConfigEnv): AppConfig {
   };
 }
 
-export const config: AppConfig = resolveConfig(import.meta.env);
+export const config: AppConfig = resolveConfig(import.meta.env, demoFromBrowser());

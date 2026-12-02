@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { useLocale } from '../composables/useLocale';
 import { usePwa } from '../composables/usePwa';
+import { config } from '../lib/config';
+import { setDemo } from '../lib/demo';
 import { NAV_ITEMS } from '../router';
 import AppIcon from './AppIcon.vue';
 import BrandMark from './BrandMark.vue';
@@ -49,6 +51,11 @@ const REPO = 'https://github.com/TripoliLabs/atrigrid';
               {{ t('footer.source') }}
               <AppIcon name="external" class="text-xs" />
             </a>
+          </li>
+          <li>
+            <button type="button" class="hover:text-ink" @click="setDemo(!config.demo)">
+              {{ config.demo ? t('demo.leave') : t('demo.open') }}
+            </button>
           </li>
           <li v-if="canInstall">
             <button

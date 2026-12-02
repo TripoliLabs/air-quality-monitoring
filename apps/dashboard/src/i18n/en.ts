@@ -41,6 +41,14 @@ export default {
     demo: 'Simulated data',
     demoHint: 'You are looking at a local simulation, not real sensors.',
   },
+  demo: {
+    label: 'Demo',
+    banner: 'Demo: sample data, not real readings.',
+    hint: 'The network is not reporting yet. These numbers come from a model, not from sensors in Tripoli.',
+    leave: 'Show real data',
+    try: 'See a demo with sample data',
+    open: 'Demo with sample data',
+  },
   aqi: {
     label: 'AQI',
     fullLabel: 'Air quality index',
