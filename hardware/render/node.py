@@ -208,6 +208,7 @@ BME_X, BME_Y = 38.0, 14.0     # BME280 on its post, away from the fan
 BOOST = (16.0, -22.0)         # MiniBoost in heat-shrink, on the sensor-room floor
 GROM = (30.0, 14.0)           # grommet in the divider, behind the T-Beam, clear of the USB lead
 LID = 4.0
+TB_HOLES = ((-30.3, 2.4), (-2.6, 2.4), (-30.3, 97.5), (-2.6, 97.5))   # T-Beam M2 holes, STEP mm
 TILT = math.radians(30)
 
 # Panel: 136 x 110 mm is the usual size for a 5 V 2 W USB panel. Measure ours.
@@ -322,11 +323,14 @@ def build(shots_pole=True):
     jv = [p for p in jv if p.y < jmn.y + 4]
     TB['sma'] = Vector(((min(p.x for p in jv) + max(p.x for p in jv)) / 2, jmn.y,
                         (min(p.z for p in jv) + max(p.z for p in jv)) / 2))
-    # four posts under the PCB corners
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            hp = pcb_bot - TOPF - 0.2
-            cyl('upper', 2.6, hp, (xc + sx * 46.5, yc + sy * 16.5, TOPF + hp / 2), 'shell_d', verts=24)
+    # four posts under the board's mounting holes: 2.0 mm (M2), 95.1 x 27.7 mm apart.
+    # Hole centres from LilyGO's STEP (mm, board plane x/y); the glTF keeps them as (x, 0, y) / 1000.
+    hp = pcb_bot - TOPF - 0.2
+    TB['holes'] = []
+    for hx, hy in TB_HOLES:
+        c = w.matrix_world @ (Vector((hx, 0, hy)) / 1000)
+        TB['holes'].append(Vector((c.x, c.y, pcb_top)))
+        cyl('upper', 2.6, hp, (c.x, c.y, TOPF + hp / 2), 'shell_d', verts=24)
     # header pins used (V1.2 schematic): back edge 3V3 GND 22 21 3V3, front edge GND 13 14
     TB['hdr_back'] = []
     TB['hdr_front'] = []
