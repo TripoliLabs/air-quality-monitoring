@@ -1,0 +1,10 @@
+# Everything public may be indexed. The API is data, not pages, and the gateway
+# planner is a tool for the team. The SITE_ORIGIN placeholder is filled in when the site is
+# published (deploy/scripts/publish-site.sh).
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /socket.io/
+Disallow: /planner
+
+Sitemap: __SITE_ORIGIN__/sitemap.xml

@@ -118,6 +118,22 @@ stores one Latin-script name per sensor; unknown names are shown as stored.
 - **Numbers** use Western digits with a decimal point in both languages; dates
   and relative times follow the language.
 
+## Sharing and search
+
+- **Link previews** (WhatsApp, Facebook, X, Slack …) come from the Open Graph tags
+  in `index.html` and the picture `public/og.png` (1200 × 630). Redraw the picture
+  with `python3 scripts/make-og-image.py` and commit it.
+- **Search**: `public/robots.txt` (everything public, not `/api/` or the planner)
+  and `public/sitemap.xml` (the public pages; add a new page there too).
+  `src/lib/seo.ts` sets one canonical address per page, without the query, and
+  `noindex` on the not-found page and the planner.
+- Previews need full addresses, which the build does not know. These files carry
+  a placeholder that `deploy/scripts/publish-site.sh` fills in from `SITE_ORIGIN`
+  (`https://<DOMAIN>`, set in `docker-compose.prod.yml`); the nginx image fills it
+  in from the request instead.
+- WhatsApp keeps a preview for a while. To see a new one, share the link with
+  something added, like `?v=2`.
+
 ## Map
 
 OpenFreeMap vector tiles of OpenStreetMap (no API key). Place labels follow the

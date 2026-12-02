@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The public pages. The SITE_ORIGIN placeholder is filled in when the site is published. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>__SITE_ORIGIN__/</loc><changefreq>weekly</changefreq><priority>1.0</priority></url>
+  <url><loc>__SITE_ORIGIN__/air</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>__SITE_ORIGIN__/air/live</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>__SITE_ORIGIN__/air/trends</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+  <url><loc>__SITE_ORIGIN__/air/network</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
+  <url><loc>__SITE_ORIGIN__/air/data</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>__SITE_ORIGIN__/air/about</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+</urlset>

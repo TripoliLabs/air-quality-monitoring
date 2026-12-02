@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type Router, type RouteRecordRaw } from 'vue-router';
 import type { IconName } from './components/AppIcon.vue';
+import { applySeo } from './lib/seo';
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -140,7 +141,11 @@ export function createAppRouter(i18n: { global: { t: (key: string) => string } }
   });
 
   const { t } = i18n.global;
-  router.afterEach((to) => applyTitle(to.meta.title, t));
+  router.afterEach((to) => {
+    applyTitle(to.meta.title, t);
+    // A missing page and the team's planner are not for search results.
+    applySeo(to.path, to.name !== 'not-found' && !to.meta.tool);
+  });
 
   return router;
 }
