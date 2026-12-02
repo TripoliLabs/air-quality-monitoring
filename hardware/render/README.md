@@ -24,6 +24,9 @@ the jack faces the front wall: the antenna screws on through that wall and turns
 from the pole. The panel lead comes in through a gland in the right wall, behind the board,
 into the micro-USB socket.
 
+The board sits on four printed posts under its mounting holes: 2.0 mm, for M2 screws,
+95.1 × 27.7 mm centre to centre (`TB_HOLES` in `node.py`, taken from LilyGO's STEP).
+
 ## Run
 
 Blender 4.4, headless. The STEP files are not committed; download them and convert
