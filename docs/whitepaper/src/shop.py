@@ -35,15 +35,15 @@ uk = table([
 
 de = table([
     ('p_adapter', 'Soldered PMS7003 adapter (333058)', 'The sensor plugs straight in; 6 pins out. End of line, short supply: order soon.<sup>3</sup>', '3', 'Welectron', '€1.90', '€5.70'),
-    ('p_jumpers', 'Jumper wires, female to female, 20 cm', 'For bench tests only. A strip of 40 to pull apart.<sup>4</sup>', '1', 'BerryBase', 'from €1.60', '€1.60'),
     (None, 'Postage in Germany', 'DHL or DPD to the visitor’s address', '1', 'Welectron', '€4.95', '€4.95'),
-], '≈ €12.25', 'Subtotal, plus BerryBase postage')
+], '€10.65')
 
 lb = table([
     ('part_cell', '18650 cells, about 3,000 mAh', 'Flat top, e.g. Samsung 30Q or LG MJ1. We have 2: buy 2 more. Trusted shop; fakes are common.', '2', 'Tripoli', 'to find', ''),
     ('p_jst', 'JST-XH 4-pin plug pairs, with leads', 'One per sensor, so a broken sensor unplugs on the pole. Two per box, plus spares.', '8', 'Tripoli', 'to find', ''),
     ('p_header', '2.54 mm male header strip', 'Only if the T-Beams’ pins aren’t soldered on yet.', '2 strips', 'Tripoli', 'to find', ''),
     ('p_heatshrink', 'Silicone wire 26 AWG and heat-shrink', 'Sensor wires, and heat-shrink to cover the booster and every joint.', '1 set', 'Tripoli', 'to find', ''),
+    ('p_jumpers', 'Jumper wires, female–female, 20 cm', 'Bench tests only. A strip of 40 to pull apart.', '1', 'Tripoli', 'to find', ''),
     ('p_solder', 'Solder 0.8 mm', 'If we have none.', '1', 'Tripoli', 'to find', ''),
     ('p_filament', 'PETG or ASA filament, light colour', 'For the boxes. Not PLA: it softens in the sun.', '1 kg', 'Tripoli', 'to find', ''),
 ])
@@ -57,7 +57,6 @@ src = [
     ('PMS7003 with adapter board, The Pi Hut', 'thepihut.com/products/pms7003-particulate-matter-sensor-with-adapter-board'),
     ('Adafruit MiniBoost 5 V 1 A, product 4654', 'adafruit.com/product/4654'),
     ('Soldered 333058 PMS7003 adapter, Welectron', 'welectron.com/Soldered-333058-PMS7003-sensor-adapter'),
-    ('BerryBase jumper wires', 'berrybase.de/en/components/prototyping/jumper-cable/'),
     ('Backup if the German adapters sell out: AliExpress PMS7003 adapter with cable, about $2.40, 2 to 8 weeks', 'aliexpress.com, search “PMS7003 adapter”'),
 ]
 sl = ''.join(f'<li><b>{a}</b><span>{b}</span></li>' for a, b in src)
@@ -78,7 +77,7 @@ h2:before{content:"";width:8px;height:8px;border-radius:50%;background:#0a6788}
 .sn{font-size:10px;color:#526b7a;margin-bottom:6px}
 table.buy{width:100%;table-layout:fixed;border-collapse:collapse;margin-bottom:14px}
 .buy th{text-align:left;font-weight:500;color:#526b7a;font-size:9.5px;padding:3px 6px;border-bottom:1.5px solid #0c2231}
-.buy td{padding:3px 6px;border-bottom:1px solid #d3dee6;vertical-align:middle}
+.buy td{padding:2px 6px;border-bottom:1px solid #d3dee6;vertical-align:middle}
 .buy td b{display:block;font-weight:560;font-size:11px}.buy td span{color:#526b7a;font-size:9.8px}
 .buy td.pic{text-align:center;background:#eef4f8;border-bottom:2px solid #fff}
 .buy td.pic img{max-width:44px;max-height:28px;display:block;margin:auto}
@@ -95,7 +94,7 @@ h3{font-size:14px;font-weight:560;margin:4px 0 8px}
 '''
 
 p1 = f'''<section class="pg"><div class="hd"><div class="brand">{MARK}<div><h1>Shopping list</h1><span>Atrigrid sensor boxes · first build of three, plus the gateway</span></div></div>
-<div class="sum">UK order paid: <b>£40.30</b> · Germany: <b>about €12</b> · Lebanon: prices to find<br>28 November 2026</div></div>
+<div class="sum">UK order paid: <b>£40.30</b> · Germany: <b>€10.65</b> · Lebanon: prices to find<br>28 November 2026</div></div>
 <div class="cols"><div>
 <h2>Ordered in the UK</h2><div class="sn">The Pi Hut. Paid, on its way. Prices include UK VAT.</div>{uk}
 <h2>Order in Germany</h2><div class="sn">Delivered to the visitor in Germany, then carried to Tripoli. Prices from the shops’ sites, 23 November 2026.</div>{de}
