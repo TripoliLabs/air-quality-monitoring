@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveConfig } from '../src/lib/config';
 import { readDemoFlag } from '../src/lib/demo';
+import { canonicalUrl } from '../src/lib/seo';
 
 describe('data source', () => {
   it('a production build uses the API, on its own origin by default', () => {
@@ -92,5 +93,13 @@ describe('demo flag', () => {
     } as unknown as Storage;
     expect(readDemoFlag('?demo', blocked)).toBe(true);
     expect(readDemoFlag('', blocked)).toBe(false);
+  });
+});
+
+describe('canonical address', () => {
+  it('drops a trailing slash but keeps the root', () => {
+    expect(canonicalUrl('https://x.org', '/')).toBe('https://x.org/');
+    expect(canonicalUrl('https://x.org', '/air/')).toBe('https://x.org/air');
+    expect(canonicalUrl('https://x.org', '/air/live')).toBe('https://x.org/air/live');
   });
 });

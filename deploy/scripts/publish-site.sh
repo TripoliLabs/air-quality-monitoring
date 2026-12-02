@@ -11,11 +11,27 @@
 #      update in the middle of a deploy gets the old worker and the old page, or the
 #      new worker and the new page, never the new list with the old page.
 # Old hashed files stay for 30 days, for tabs opened before a deploy.
+#
+# Link previews and search need full addresses, which the build does not know: the
+# page, robots.txt and the sitemap carry a placeholder, filled in here from
+# SITE_ORIGIN (https://<domain>, set in docker-compose.prod.yml).
 set -eu
 SRC=/dist
 DST=/site
 
+case "${SITE_ORIGIN:-}" in
+  http://* | https://*) ;;
+  *) echo "SITE_ORIGIN must be set to https://<domain>" >&2; exit 1 ;;
+esac
+if ! printf '%s' "$SITE_ORIGIN" | grep -Eq '^https?://[A-Za-z0-9.-]+(:[0-9]+)?$'; then
+  echo "SITE_ORIGIN must be an origin only (no path): $SITE_ORIGIN" >&2
+  exit 1
+fi
+
 cd "$SRC"
+for f in index.html robots.txt sitemap.xml; do
+  if [ -f "$f" ]; then sed -i "s#__SITE_ORIGIN__#$SITE_ORIGIN#g" "$f"; fi
+done
 # Hashed files: a name never changes content, so an existing one is left alone.
 # (Not `cp -rn dir/.`: BusyBox copies nothing with that form.)
 find assets -type f | while read -r f; do

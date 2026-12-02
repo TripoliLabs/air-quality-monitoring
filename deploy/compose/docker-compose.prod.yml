@@ -85,6 +85,9 @@ services:
     image: ${IMAGE_PREFIX:-ghcr.io/tripolilabs/atrigrid}-site:${SITE_TAG:-unused}
     profiles: [tools]
     restart: "no"
+    environment:
+      # Full addresses for link previews, robots.txt and the sitemap.
+      SITE_ORIGIN: https://${DOMAIN:?Required}
     volumes:
       - site:/site
 

@@ -72,7 +72,7 @@ www.{$DOMAIN} {
 	}
 
 	# Icons and startup pictures change rarely and are not hashed: a day is enough.
-	@icons path /icons/* /splash/* /apple-touch-icon.png /favicon.svg
+	@icons path /icons/* /splash/* /apple-touch-icon.png /favicon.svg /og.png
 	handle @icons {
 		header Cache-Control "public, max-age=86400"
 		file_server

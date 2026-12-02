@@ -19,6 +19,43 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Atrigrid — a sensing grid for Tripoli</title>
+
+    <!-- Search and link previews (WhatsApp, Facebook, X, Slack …). Previews need full
+         addresses: the SITE_ORIGIN placeholder is replaced with https://<domain> when the site is
+         published (deploy/scripts/publish-site.sh), or by nginx (nginx.conf).
+         The canonical address is kept in step with the page by src/lib/seo.ts. -->
+    <link rel="canonical" href="__SITE_ORIGIN__/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Atrigrid" />
+    <meta property="og:title" content="Atrigrid — a sensing grid for Tripoli" />
+    <meta
+      property="og:description"
+      content="Atrigrid: an open sensing grid for Tripoli, Lebanon. Live air quality first, then water and power."
+    />
+    <meta property="og:url" content="__SITE_ORIGIN__/" />
+    <meta property="og:image" content="__SITE_ORIGIN__/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:type" content="image/png" />
+    <meta
+      property="og:image:alt"
+      content="The Atrigrid mark and name, with the words: an open sensing grid for Tripoli."
+    />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:locale:alternate" content="ar_LB" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "Atrigrid",
+        "alternateName": "أتريغريد",
+        "url": "__SITE_ORIGIN__/",
+        "description": "Atrigrid: an open sensing grid for Tripoli, Lebanon. Live air quality first, then water and power.",
+        "inLanguage": ["en", "ar"],
+        "publisher": { "@type": "Organization", "name": "TripoliLabs" }
+      }
+    </script>
     <script>
       // Apply the saved language (or the system's) and theme (light unless chosen)
       // before first paint, so the page never flashes the wrong direction or colours.
