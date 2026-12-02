@@ -10,6 +10,7 @@ import OfflineNotice from './components/OfflineNotice.vue';
 import StateBlock from './components/StateBlock.vue';
 import UpdateToast from './components/UpdateToast.vue';
 import { useLocale } from './composables/useLocale';
+import { usePwa } from './composables/usePwa';
 import { config } from './lib/config';
 import { setDemo } from './lib/demo';
 import { applyTitle } from './router';
@@ -18,8 +19,18 @@ import { useAirStore } from './stores/air';
 const { t, locale } = useLocale();
 const route = useRoute();
 const store = useAirStore();
+const { installed } = usePwa();
 /** The phone tab bar belongs to Atri Air; the platform pages don't need it. */
 const inAir = computed(() => route.meta.section === 'air');
+/**
+ * In the installed app the platform pages get a bar too, for switching between
+ * networks: there is no browser around it to go back with.
+ */
+const tabBar = computed((): 'air' | 'platform' | null => {
+  if (inAir.value) return 'air';
+  if (installed.value && route.meta.section === 'platform' && !route.meta.tool) return 'platform';
+  return null;
+});
 
 // The tab title is text too: re-translate it when the language changes.
 watch(locale, () => applyTitle(route.meta.title, t));
@@ -65,7 +76,8 @@ onMounted(() => void store.start());
     <AppHeader />
     <OfflineNotice />
 
-    <main id="content" class="flex-1 md:pb-0" :class="inAir ? 'pb-20' : ''">
+    <!-- Every page with the tab bar ends in the footer, which clears the bar itself. -->
+    <main id="content" class="flex-1">
       <StateBlock
         v-if="route.meta.needsData && store.error && !store.ready"
         class="mt-10"
@@ -81,11 +93,11 @@ onMounted(() => void store.start());
       <RouterView v-else />
     </main>
 
-    <AppFooter v-if="!route.meta.tool" class="md:pb-0" :class="inAir ? 'pb-16' : ''" />
-    <AppTabBar v-if="inAir" />
+    <AppFooter v-if="!route.meta.tool" class="md:pb-0" :class="tabBar ? 'pb-12' : ''" />
+    <AppTabBar v-if="tabBar" :section="tabBar" />
 
-    <InstallCard v-if="!route.meta.tool" :above-tab-bar="inAir" />
-    <UpdateToast :above-tab-bar="inAir" />
+    <InstallCard v-if="!route.meta.tool" :above-tab-bar="!!tabBar" />
+    <UpdateToast :above-tab-bar="!!tabBar" />
     <InstallSheet />
   </div>
 </template>

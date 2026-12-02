@@ -53,7 +53,7 @@ const REPO = 'https://github.com/TripoliLabs/atrigrid';
             </a>
           </li>
           <li>
-            <button type="button" class="hover:text-ink" @click="setDemo(!config.demo)">
+            <button type="button" class="text-start hover:text-ink" @click="setDemo(!config.demo)">
               {{ config.demo ? t('demo.leave') : t('demo.open') }}
             </button>
           </li>
