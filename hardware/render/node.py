@@ -206,7 +206,7 @@ UH1 = 92.0                    # top of the walls
 PMS_X, PMS_Y = -24.0, -17.0   # PMS7003 centre: inlet towards the front louvres
 BME_X, BME_Y = 38.0, 14.0     # BME280 on its post, away from the fan
 BOOST = (16.0, -22.0)         # MiniBoost in heat-shrink, on the sensor-room floor
-GROM = (-38.0, -24.0)         # grommet in the divider, in front of the T-Beam
+GROM = (30.0, 14.0)           # grommet in the divider, behind the T-Beam, clear of the USB lead
 LID = 4.0
 TILT = math.radians(30)
 
@@ -226,11 +226,11 @@ def build(shots_pole=True):
     group('lid', (0, 0, 140))
     group('panel', (0, 0, 220))
     group('tbeam', (0, 0, 85))
-    group('antenna', (60, 0, 85))
+    group('antenna', (0, -60, 85))
     group('boost', (0, 0, -35))
     group('pms', (0, 0, -60))
     group('bme', (0, 0, -60))
-    group('gland', (0, -60, 0))
+    group('gland', (60, 0, 0))
     group('mount', (0, 90, 0))
     group('cables', wire=True)
     group('wires', wire=True)
@@ -286,40 +286,42 @@ def build(shots_pole=True):
     # ---------------- T-Beam (official CAD) -----------------
     w, new = import_glb(os.path.join(CAD, 'tbeam.glb'), 'tbeam')
     for o in list(new):
-        if o.name.startswith('TIANXIAN_ZU01_2'):        # whip, both copies: we draw it bent up
+        # LilyGO's whip and swivel sit at the board's end, not on its SMA jack (the yellow
+        # right-angle jack on top, pointing off the long edge). We draw the antenna on the jack.
+        if o.name.startswith('TIANXIAN'):
             bpy.data.objects.remove(o)
-    new = [o for o in bpy.data.objects if o.name.startswith(('T22_', 'MICRO', 'TIANXIAN'))]
+    new = [o for o in bpy.data.objects if o.name.startswith(('T22_', 'MICRO'))]
     w.scale = (1000, 1000, 1000)
-    w.rotation_euler = (math.radians(-90), 0, math.radians(90))
+    # turned so the SMA jack faces the front wall: the antenna stays away from the pole
+    w.rotation_euler = (math.radians(-90), 0, math.radians(-90))
     bpy.context.view_layer.update()
     pcb = [o for o in new if o.name.startswith('T22_GPS_V1-1-PCB')][0]
     mn, mx = world_bbox([pcb])
     lo, _ = world_bbox(new)
-    # place: PCB end 1.5 mm inside the right wall, holder 1 mm above the floor
+    # place: PCB end 1.5 mm inside the right wall, SMA jack 3.5 mm inside the front wall,
+    # holder 1 mm above the floor
     xc = BW / 2 - T - 1.5 - (mx.x - mn.x) / 2
-    yc = 16.0
+    yc = -BD / 2 + T + 3.5 + (mx.y - mn.y) / 2
     zb = TOPF + 1.0
     w.location = (xc - (mn.x + mx.x) / 2, yc - (mn.y + mx.y) / 2, zb - lo.z)
     bpy.context.view_layer.update()
     # PCB underside: ray up from below at a free corner
     sc = bpy.context.scene
     dg = bpy.context.evaluated_depsgraph_get()
-    hit = sc.ray_cast(dg, Vector((xc - 44, yc + 12, zb - 0.5)), Vector((0, 0, 1)))
+    hit = sc.ray_cast(dg, Vector((xc + 44, yc - 12, zb - 0.5)), Vector((0, 0, 1)))
     pcb_bot = hit[1].z if hit[0] else zb + 18.4
-    hit = sc.ray_cast(dg, Vector((xc - 44, yc + 12, pcb_bot + 10)), Vector((0, 0, -1)))
+    hit = sc.ray_cast(dg, Vector((xc + 44, yc - 12, pcb_bot + 10)), Vector((0, 0, -1)))
     pcb_top = hit[1].z if hit[0] else pcb_bot + 1.6
     TB.update(xc=xc, yc=yc, zb=zb, pcb_bot=pcb_bot, pcb_top=pcb_top)
     usb = [o for o in new if o.name.startswith('MICRO')][0]
     umn, umx = world_bbox([usb])
-    TB['usb'] = Vector(((umn.x + umx.x) / 2, umn.y, (umn.z + umx.z) / 2))
-    swv = [o for o in new if o.name.startswith('TIANXIAN')]
-    smn, smx = world_bbox(swv)
-    TB['sma'] = Vector((smx.x, (smn.y + smx.y) / 2, (smn.z + smx.z) / 2))
-    # the swivel and hex belong to the antenna, which screws on from outside
-    for o in swv:
-        mw = o.matrix_world.copy()
-        o.parent = GROUPS['antenna']
-        o.matrix_world = mw
+    TB['usb'] = Vector(((umn.x + umx.x) / 2, umx.y, (umn.z + umx.z) / 2))   # socket faces the back
+    # SMA jack: the only part of the board mesh within 4 mm of its front-most point
+    jmn, _ = world_bbox([pcb])
+    jv = [pcb.matrix_world @ v.co for v in pcb.data.vertices]
+    jv = [p for p in jv if p.y < jmn.y + 4]
+    TB['sma'] = Vector(((min(p.x for p in jv) + max(p.x for p in jv)) / 2, jmn.y,
+                        (min(p.z for p in jv) + max(p.z for p in jv)) / 2))
     # four posts under the PCB corners
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -328,16 +330,24 @@ def build(shots_pole=True):
     # header pins used (V1.2 schematic): back edge 3V3 GND 22 21 3V3, front edge GND 13 14
     TB['hdr_back'] = []
     TB['hdr_front'] = []
-    for row, n, y in (('hdr_back', 5, yc + 17.8), ('hdr_front', 3, yc - 17.8)):
+    # (the board is turned, so the 'back' row now runs along the front of the box)
+    for row, n, y in (('hdr_back', 5, yc - 17.8), ('hdr_front', 3, yc + 17.8)):
         for i in range(n):
-            x = xc - 44 + i * 2.54
+            x = xc + 44 - i * 2.54
             box('tbeam', (0.64, 0.64, 8), (x, y, pcb_top + 3), 'gold')
             TB[row].append(Vector((x, y, pcb_top + 7.2)))
-        box('tbeam', (n * 2.54, 2.5, 2.5), (xc - 44 + (n - 1) / 2 * 2.54, y, pcb_top + 1.25 + 0.05), 'black')
+        box('tbeam', (n * 2.54, 2.5, 2.5), (xc + 44 - (n - 1) / 2 * 2.54, y, pcb_top + 1.25 + 0.05), 'black')
 
-    # ---------------- antenna: through a hole in the right wall, bent up -----
-    hole(right, (BW / 2 - T / 2, TB['sma'].y, TB['sma'].z), 5.4, 'x')
-    pivot = Vector((TB['sma'].x - 4.5, TB['sma'].y, TB['sma'].z))
+    # ---------------- antenna: on the SMA jack, through the front wall, bent up -----
+    sx_, sz_ = TB['sma'].x, TB['sma'].z
+    hole(front, (sx_, -BD / 2 + T / 2, sz_), 5.4, 'y')
+    pivot = Vector((sx_, -BD / 2 - 8.0, sz_))           # clear of the lid's overhang
+    r90 = (math.radians(90), 0, 0)
+    ln = TB['sma'].y - (-BD / 2 - 1.0)                   # jack face to just outside the wall
+    cyl('antenna', 3.0, ln, (sx_, TB['sma'].y - ln / 2, sz_), 'silver', rot=r90)   # SMA plug
+    hl = TB['sma'].y - (-BD / 2 + T + 0.2)               # coupling nut, up to the wall
+    cyl('antenna', 4.2, hl, (sx_, TB['sma'].y - hl / 2, sz_), 'silver', rot=r90, verts=6)
+    cyl('antenna', 3.4, 6.0, (sx_, -BD / 2 - 3.5, sz_), 'black', rot=r90)      # swivel collar
     sphere('antenna', 4.8, pivot, 'black')
     cyl('antenna', 4.6, 50, pivot + Vector((0, 0, 27)), 'black', verts=32)
     sphere('antenna', 4.6, pivot + Vector((0, 0, 52)), 'black')
@@ -390,16 +400,20 @@ def build(shots_pole=True):
         box('bme', (1.0, 1.4, 0.1), (bx - 6, by - 3.8 + i * 2.54, bz + 1.65), 'gold')
     TB['bme'] = Vector((bx, by, bz + 1.6))
 
-    # ---------------- gland on the front wall, at the T-Beam's USB ----------
-    gx, gz = TB['usb'].x, TB['usb'].z
-    hole(front, (gx, -BD / 2 + T / 2, gz), 6.2, 'y')
-    cyl('gland', 8.0, 3, (gx, -BD / 2 - 1.5, gz), 'rubber', rot=(math.radians(90), 0, 0), verts=6)
-    cyl('gland', 6.8, 9, (gx, -BD / 2 - 3 - 4.5, gz), 'rubber', rot=(math.radians(90), 0, 0))
-    cyl('gland', 4.5, 4, (gx, -BD / 2 - 12 - 2, gz), 'rubber', rot=(math.radians(90), 0, 0))
-    cyl('gland', 6.0, 8, (gx, -BD / 2 + T + 4, gz), 'rubber', rot=(math.radians(90), 0, 0), verts=6)  # lock nut
-    cyl('gland', 6.0, T + 0.2, (gx, -BD / 2 + T / 2, gz), 'rubber', rot=(math.radians(90), 0, 0))  # thread
-    TB['gland_out'] = Vector((gx, -BD / 2 - 14, gz))
-    TB['gland_in'] = Vector((gx, -BD / 2 + T + 8, gz))
+    # ---------------- gland on the right wall, behind the T-Beam ----------
+    # The USB socket faces the back of the box; the lead comes in through the right wall
+    # behind the board and turns into the socket.
+    gy, gz = 28.0, TB['usb'].z
+    W2 = BW / 2
+    rx = (0, math.radians(90), 0)
+    hole(right, (W2 - T / 2, gy, gz), 6.2, 'x')
+    cyl('gland', 8.0, 3, (W2 + 1.5, gy, gz), 'rubber', rot=rx, verts=6)
+    cyl('gland', 6.8, 9, (W2 + 3 + 4.5, gy, gz), 'rubber', rot=rx)
+    cyl('gland', 4.5, 4, (W2 + 12 + 2, gy, gz), 'rubber', rot=rx)
+    cyl('gland', 6.0, 8, (W2 - T - 4, gy, gz), 'rubber', rot=rx, verts=6)  # lock nut
+    cyl('gland', 6.0, T + 0.2, (W2 - T / 2, gy, gz), 'rubber', rot=rx)  # thread
+    TB['gland_out'] = Vector((W2 + 14, gy, gz))
+    TB['gland_in'] = Vector((W2 - T - 8, gy, gz))
 
     # ---------------- lid + panel brackets + panel -----------------
     box('lid', (BW + 4, BD + 4, LID), (0, 0, UH1 + LID / 2), 'lid', bevel=0.8)
@@ -443,14 +457,16 @@ def build(shots_pole=True):
             torus('mount', PR + 1.4, 1.2, (0, py_, z), 'grey_d')
 
     # ---------------- wires (shown assembled only) -----------------
-    # panel lead: junction box -> forward past the lid -> down -> gland -> USB plug
+    # panel lead: junction box -> right past the lid -> down -> gland -> round to the USB plug
     gout, gin = TB['gland_out'], TB['gland_in']
     jbb = TB['jb']
-    wire('cables', [jbb, jbb + Vector((0, 0, -10)), Vector((jbb.x + 8, -BD / 2 - 12, UH1 + LID + 10)),
-                    Vector((gout.x, -BD / 2 - 26, gout.z + 16)), Vector((gout.x, -BD / 2 - 26, gout.z)), gout], 'black', 1.6)
-    plug_end = Vector((TB['usb'].x, TB['usb'].y - 0.3, TB['usb'].z))
-    box('cables', (9, 14, 5.5), plug_end + Vector((0, -7.3, 0)), 'black')   # micro-USB plug body
-    wire('cables', [gin + Vector((0, 4, 0)), plug_end + Vector((0, -14.6, 0))], 'black', 1.6)
+    wire('cables', [jbb, jbb + Vector((0, 0, -10)), Vector((BW / 2 + 12, jbb.y + 10, UH1 + LID + 10)),
+                    Vector((BW / 2 + 26, gout.y, gout.z + 16)), Vector((BW / 2 + 26, gout.y, gout.z)), gout], 'black', 1.6)
+    plug_end = Vector((TB['usb'].x, TB['usb'].y + 0.3, TB['usb'].z))
+    box('cables', (9, 14, 5.5), plug_end + Vector((0, 7.3, 0)), 'black')   # micro-USB plug body
+    pe_ = plug_end + Vector((0, 14.6, 0))
+    wire('cables', [gin + Vector((-4, 0, 0)), Vector((pe_.x + 12, gin.y, gin.z)), Vector((pe_.x, pe_.y + 6, pe_.z)), pe_],
+         'black', 1.6)
     # T-Beam header -> grommet -> sensors. Back-edge wires arc over the board.
     g = Vector((GROM[0], GROM[1], DZ + T / 2))
 

@@ -34,7 +34,7 @@ const FRAMES = wantsHighRes(Math.min(window.innerWidth, 672), 800) ? HIGH : LOW;
   <ExplodeScroll
     :frames="FRAMES"
     :track="track"
-    :sides="{ panel: 'l', boost: 'l', pms: 'l', antenna: 'r', tbeam: 'r', bme: 'r' }"
+    :sides="{ panel: 'r', boost: 'l', pms: 'l', antenna: 'l', tbeam: 'r', bme: 'r' }"
     messages="about.node"
     :steps="['whole', 'top', 'bottom']"
     :title="t('about.hardwareTitle')"
