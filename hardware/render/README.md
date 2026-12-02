@@ -17,9 +17,12 @@ animation and placement scenes on the home page.
 | Wiring | Eight wires from the T-Beam's header pins (per the V1.2 schematic) through a grommet; the MiniBoost in clear heat-shrink in the sensor room |
 | DLOS8N gateway | Modelled from Dragino's 2D enclosure drawings (DLOS8 Enclosure-01..03): 260 mm tall, 91 × 82 mm, round front, flat back plate. Dragino publishes no 3D model or internal layout, so only the outside is drawn. Per Dragino's product photos, the fibreglass antenna clamps to the pole on its own and joins the gateway by a short coax into the bottom end cap |
 
-The T-Beam has one LoRa antenna. LilyGO's file draws the whip twice (straight and
-folded); we drop both and draw it once, screwed on through the right wall and
-turned up.
+The T-Beam has one LoRa antenna, on the gold right-angle SMA jack on top of the board,
+which points off the board's long edge. LilyGO's file draws a whip and swivel at the
+board's end instead; we drop them and draw the antenna on the jack. The board is turned so
+the jack faces the front wall: the antenna screws on through that wall and turns up, away
+from the pole. The panel lead comes in through a gland in the right wall, behind the board,
+into the micro-USB socket.
 
 ## Run
 

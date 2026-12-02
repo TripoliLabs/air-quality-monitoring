@@ -204,18 +204,18 @@ def wiring():
 EXPLODED = callout_fig('exploded', 640, 760, (212, 0, 226), [
     dict(a='panel', x=455, y=None, w=180, t='Solar panel', d='5 V, 2 W. Also shades the box.'),
     dict(a='lid', x=455, y=None, w=180, t='Lid and brackets', d='Printed; holds the panel at 30°.'),
-    dict(a='ant', x=455, y=None, w=180, t='LoRa antenna', d='The T-Beam’s own, through the wall.'),
+    dict(a='ant', x=0, y=None, w=200, t='LoRa antenna', d='The T-Beam’s own, on its SMA jack, through the front wall.'),
     dict(a='tbeam', x=0, y=None, w=200, t='LILYGO T-Beam V1.2', d='ESP32, LoRa radio, charger, 18650 cell.'),
     dict(a='boost', x=0, y=None, w=200, t='MiniBoost in heat-shrink', d='3.3 V in, 5 V out for the PMS7003.'),
     dict(a='upper', x=455, y=None, w=180, t='Top room, sealed', d='Electronics stay dry.'),
-    dict(a='gland', x=0, y=None, w=200, t='Cable gland', d='The panel lead comes in here.'),
+    dict(a='gland', x=455, y=None, w=180, t='Cable gland', d='The panel lead comes in here.'),
     dict(a='pms', x=0, y=None, w=200, t='PMS7003', d='Laser particle counter.'),
     dict(a='bme', x=455, y=None, w=180, t='BME280', d='Temperature, humidity, pressure.'),
     dict(a='lower', x=455, y=None, w=180, t='Bottom room, louvred', d='Air in, sun and rain out.'),
 ])
 EXPLODED_W = 1
 CUTAWAY = callout_fig('cutaway', 640, 470, (130, 6, 370), [
-    dict(a='ant', x=512, y=None, w=128, t='Antenna', d='screwed on through the wall'),
+    dict(a='ant', x=0, y=None, w=115, t='Antenna', d='on the SMA jack, through the front wall'),
     dict(a='tbeam', x=512, y=None, w=128, t='T-Beam', d='on four printed posts'),
     dict(a='usb', x=512, y=None, w=128, t='Panel lead', d='micro-USB, from the gland'),
     dict(a='hdr', x=0, y=None, w=115, t='Header pins', d='wires soldered on'),
@@ -339,10 +339,11 @@ out. The panel sits on four printed brackets above the lid, tilted 30° to face 
 </section>
 <section class="sec">
 <h3>Inside the top room</h3>
-<p>The top room holds only the T-Beam, on four printed posts with its antenna end against the right wall. Its own
-antenna screws on through a hole in that wall and turns up, clear of the panel. The panel’s USB lead enters through a
-cable gland in the front wall, straight in line with the T-Beam’s micro-USB socket. Eight wires are soldered to the
-T-Beam’s header pins and run down through a grommet to the sensors.</p>
+<p>The top room holds only the T-Beam, on four printed posts, turned so that its SMA jack (the gold right-angle
+connector on top of the board) faces the front wall. Its own antenna screws onto that jack through a hole in the front
+wall and turns up, on the side away from the pole. The panel’s USB lead enters through a cable gland in the right wall,
+behind the board, and turns into the T-Beam’s micro-USB socket. Eight wires are soldered to the T-Beam’s header pins
+and run down through a grommet to the sensors.</p>
 {fig(CUTAWAY, 'The top room with the front and side walls removed.', True)}
 <p>No extra board is needed. LilyGO’s schematic shows three ground pins and two 3.3 V pins on the header{ref(16)}, so
 every wire has a pin of its own and nothing is spliced. Leaving out a perfboard halves the box’s footprint, from
@@ -362,7 +363,7 @@ the pole without a soldering iron. A custom PCB only makes sense once we build b
 <p class="small">Why not the “5V” pin? On the V1.2 it carries the board’s system supply, which follows the battery at night
 and rises towards the panel’s voltage in the sun. The header has no battery pin. The 3.3 V rail is steady and the
 booster turns it into the 5 V the particle counter needs.{ref(16)}</p>
-{fig(img('top_room', 520, 'display:block;margin:0 auto'), 'The top room from above. Front wall at the bottom; the gland and USB lead on the front, the antenna on the right, wires to the sensors through a grommet at the back left.', True)}
+{fig(img('top_room', 520, 'display:block;margin:0 auto'), 'The top room from above. Front wall at the bottom; the antenna on the SMA jack through the front wall, the gland and USB lead on the right, wires to the sensors through a grommet behind the board. The lead across the board runs outside, over the lid.', True)}
 <h3>Designed to fit</h3>
 <p>Every part is placed in one 3D model, and a script checks that no two parts intersect: boards, posts, walls,
 the antenna, the panel and every wire. The only contacts it allows are the intended ones, such as a wire ending in its
