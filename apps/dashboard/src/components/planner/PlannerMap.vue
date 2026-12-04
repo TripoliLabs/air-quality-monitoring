@@ -797,7 +797,9 @@ defineExpose({
   --stem-angle: 0rad;
   --foot-x: 0px;
   --foot-y: 0px;
-  position: relative;
+  /* Not relative: MapLibre places a marker with a transform from the map's corner,
+     and a marker left in the page flow is pushed aside by the markers before it. */
+  position: absolute;
   display: grid;
   place-items: center;
   width: 20px;
